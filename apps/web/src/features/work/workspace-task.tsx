@@ -1,6 +1,6 @@
 import { ArrowLeft, Clock3, FileText } from "lucide-react";
 import { Link } from "react-router";
-import { ExpandableSection } from "../../components/mira-design/index.ts";
+import ExpandableSection from "../../components/mira-design/ExpandableSection";
 import { TaskDecision } from "./decision-panel";
 import type { DecisionTask } from "./decision-state";
 import {

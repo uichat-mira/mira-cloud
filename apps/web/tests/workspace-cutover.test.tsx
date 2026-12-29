@@ -15,7 +15,7 @@ vi.mock("@milkdown/react", () => ({
   useEditor: () => ({ loading: false, get: () => undefined }),
 }));
 
-import { WorkspaceShell } from "../src/pages/workspace";
+import { WorkspaceShell } from "../src/features/work/workspace-view";
 
 afterEach(() => {
   cleanup();
@@ -36,7 +36,7 @@ function renderWorkspace(path = "/") {
 }
 
 describe("AGT-054 Work workspace migration", () => {
-  it("shares the Work cockpit page width across main business and global routes", () => {
+  it("shares the Work cockpit page width across main business and global routes", async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error("test fixture offline"));
     vi.stubGlobal("fetch", fetcher);
     const paths = [
@@ -61,7 +61,9 @@ describe("AGT-054 Work workspace migration", () => {
       const page = renderWorkspace(path);
       const canvas = document.getElementById("main-content");
       expect(canvas, path).toHaveClass("workspace-content");
-      expect(canvas?.querySelector(".workspace-page-body"), path).not.toBeNull();
+      await waitFor(() =>
+        expect(canvas?.querySelector(".workspace-page-body"), path).not.toBeNull(),
+      );
       expect(canvas?.querySelector(".max-w-3xl"), path).toBeNull();
       page.unmount();
     }
@@ -279,7 +281,7 @@ describe("AGT-054 Work workspace migration", () => {
       "page",
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     expect(within(settingsSidebar).getByText("设置")).toBeInTheDocument();
     expect(within(settingsSidebar).getByRole("link", { name: "通用" })).toHaveAttribute(
@@ -323,7 +325,7 @@ describe("AGT-054 Work workspace migration", () => {
     expect(within(workSidebar).queryByRole("link", { name: "设置" })).toBeNull();
     await user.click(notifications);
 
-    expect(screen.getByRole("heading", { level: 1, name: "消息中心" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "消息中心" })).toBeInTheDocument();
     expect(screen.getByText("消息尚未接入")).toBeInTheDocument();
     const inboxStatus = within(document.getElementById("main-content") as HTMLElement).getByRole(
       "status",
@@ -361,7 +363,9 @@ describe("AGT-054 Work workspace migration", () => {
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     expect(within(settingsSidebar).getByRole("link", { name: "通用" })).toBeInTheDocument();
     await user.click(within(settingsSidebar).getByRole("link", { name: "通知与送达" }));
-    expect(screen.getByRole("heading", { level: 1, name: "通知与送达" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "通知与送达" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("渠道配置尚未开放")).toBeInTheDocument();
     expect(
       within(document.getElementById("main-content") as HTMLElement).getByRole("status"),
@@ -383,7 +387,7 @@ describe("AGT-054 Work workspace migration", () => {
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     const globalRail = screen.getByRole("navigation", { name: "全局入口" });
     await user.click(within(settingsSidebar).getByRole("link", { name: "连接诊断" }));
-    expect(screen.getByRole("heading", { name: "连接诊断" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "连接诊断" })).toBeInTheDocument();
     expect(within(globalRail).getByRole("link", { name: "设置" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -830,7 +834,7 @@ describe("AGT-054 Work workspace migration", () => {
       "page",
     );
     await user.click(within(globalNav).getByRole("link", { name: "设置" }));
-    expect(screen.getByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
     expect(trigger).toHaveTextContent("设置");
     await user.click(screen.getByRole("button", { name: "切换工作对象" }));
     const drawer = screen.getByRole("navigation", { name: "移动工作对象" });

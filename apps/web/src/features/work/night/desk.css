@@ -1,7 +1,7 @@
 @import "./fonts/type.css";
 .desk,
 .desk-panel {
-  --night-serif: "Mira Song", var(--mira-font-serif);
+  --night-serif: "Mira Song Start", "Mira Song", var(--mira-font-serif);
   --night-latin: "Mira Book", var(--mira-font-serif);
   color: rgb(var(--mira-color-text-primary));
   font-size: 0.9375rem;
@@ -226,7 +226,8 @@
 }
 [role="dialog"]:has(.desk-panel) > header [id] {
   font:
-    600 1.25rem/1.4 "Mira Song",
+    600 1.25rem/1.4 "Mira Song Start",
+    "Mira Song",
     var(--mira-font-serif);
 }
 [role="dialog"]:has(.desk-panel) > header button {

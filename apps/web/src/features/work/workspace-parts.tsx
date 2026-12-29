@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, FileText, WifiOff } from "lucide-react";
 import { Link } from "react-router";
-import { Badge, type BadgeVariant } from "../../components/mira-design/index.ts";
+import Badge, { type BadgeVariant } from "../../components/mira-design/Badge";
 import {
   findPreviewTask,
   type PreviewArtifact,

@@ -1,5 +1,5 @@
 import { ChevronDown, FileDiff } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Schema } from "@milkdown/kit/prose/model";
 import type { DocumentSnapshot } from "./delegation-document";
 import {
@@ -8,11 +8,7 @@ import {
   type DelegationStage,
 } from "./delegation-fixtures";
 import { componentDiff, textDiff, type FieldDiff, type ReviewField } from "./delegation-review-poc";
-
-const MarkdownText = lazy(async () => {
-  const { loadMarkdownText } = await import("../../components/mira-design/content");
-  return loadMarkdownText();
-});
+import { ReviewDisclosure, ReviewMarkdown } from "./delegation-markdown";
 
 // The source comparison uses POC-B's real ProseMirror diff primitive. It treats
 // Markdown as source paragraphs; complex rich-text formatting needs a later POC.
@@ -158,20 +154,14 @@ export default function DelegationDiffReview({
           ) : (
             <p>正文没有文字变化。</p>
           )}
-          <details className="delegation-diff-old-document">
-            <summary>阅读完整旧版正文（r{before.revision}）</summary>
+          <ReviewDisclosure
+            className="delegation-diff-old-document"
+            summary={`阅读完整旧版正文（r${before.revision}）`}
+          >
             <div>
-              <Suspense
-                fallback={
-                  <p className="delegation-loading" role="status">
-                    正在载入旧版正文…
-                  </p>
-                }
-              >
-                <MarkdownText features="basic">{before.markdown}</MarkdownText>
-              </Suspense>
+              <ReviewMarkdown>{before.markdown}</ReviewMarkdown>
             </div>
-          </details>
+          </ReviewDisclosure>
           <small>复杂 Markdown 格式与跨版本行内高亮尚未做浏览器级验收。</small>
         </div>
       ) : null}

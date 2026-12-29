@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { ChevronDown, Layers3 } from "lucide-react";
 import { Link, NavLink } from "react-router";
-import { CollapsiblePanel, Drawer } from "../../components/mira-design/index.ts";
+import CollapsiblePanel from "../../components/mira-design/CollapsiblePanel";
+import Drawer from "../../components/mira-design/Drawer";
 
 export type {
   WorkspaceRailItem,

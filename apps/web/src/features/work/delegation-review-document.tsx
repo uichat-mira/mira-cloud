@@ -1,4 +1,11 @@
-import { Crepe, CrepeFeature } from "@milkdown/crepe";
+import { languages } from "@codemirror/language-data";
+import { oneDark } from "@codemirror/theme-one-dark";
+import { CrepeBuilder } from "@milkdown/crepe/builder";
+import { codeMirror } from "@milkdown/crepe/feature/code-mirror";
+import { imageBlock } from "@milkdown/crepe/feature/image-block";
+import { listItem } from "@milkdown/crepe/feature/list-item";
+import { placeholder } from "@milkdown/crepe/feature/placeholder";
+import { table } from "@milkdown/crepe/feature/table";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
@@ -43,7 +50,7 @@ function ReviewEditor({
   onOpenAnchor,
   onReady,
 }: DelegationReviewDocumentProps) {
-  const crepeRef = useRef<Crepe | null>(null);
+  const crepeRef = useRef<CrepeBuilder | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const selectingRef = useRef(false);
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -206,20 +213,17 @@ function ReviewEditor({
   );
 
   useEditor((root) => {
-    const crepe = new Crepe({
+    // Import only the active review features. The full preset bundles KaTeX
+    // even with LaTeX disabled. Keep its code-block theme and language list.
+    const crepe = new CrepeBuilder({
       root,
       defaultValue: initialMarkdownRef.current,
-      features: {
-        [CrepeFeature.Cursor]: false,
-        // The unused LaTeX feature mounted a hidden confirmation popup whose
-        // checkmark was visible below the otherwise read-only work description.
-        [CrepeFeature.Latex]: false,
-        [CrepeFeature.BlockEdit]: false,
-        [CrepeFeature.Toolbar]: false,
-        [CrepeFeature.TopBar]: false,
-        [CrepeFeature.LinkTooltip]: false,
-      },
-    });
+    })
+      .addFeature(listItem)
+      .addFeature(imageBlock)
+      .addFeature(placeholder)
+      .addFeature(codeMirror, { languages, theme: oneDark })
+      .addFeature(table);
     crepeRef.current = crepe;
     crepe.setReadonly(!editableRef.current);
     crepe.editor.use($prose(() => createReviewAnchorPlugin(initialAnchorsRef.current)));

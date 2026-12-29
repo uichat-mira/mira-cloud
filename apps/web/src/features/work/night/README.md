@@ -21,3 +21,21 @@
 - 接手后打开「演示」可停在一次检查中，修改后续频率、模拟检查失败，或提前结束并查看取消回执。模拟送达失败后可读原稿，重试只补交这份报告。另有来源中断、受限链接、桌面等待接收及仅余成果的独立情境。
 
 实际服务、设备交接和跨账号权限验证仍在原型之外。详细约定见 [工作台 PRD](../../../../../../docs/product/workbench.md) 和 [交代工作 PRD](../../../../../../docs/product/delegation-intelligent-ui.md)。
+
+## 加载与体积检查
+
+首页直接打开工作台。原有工作空间、紧凑详情和设置按路由加载。详审只启用原有的列表、图片、占位符、代码块和表格功能。展开历史或旧版正文时，才通过 MiraDesign 的 `loadBasicMarkdown` 加载排版组件。需要公式、图表和代码高亮的其他页面仍可使用 `loadMarkdownText`。
+
+Web 的 `pnpm check` 会在构建后执行 `pnpm check:bundle`，检查所有 JavaScript 分包，包括按需加载的分包。任一文件超过 500,000 字节会列出文件名和实际大小。
+
+工作台标题优先使用较小的字形子集。用户自定义正文及新增文案可回退到现有的两份宋体字库。新增高频标题时，在 `fonts` 目录按需更新下列字表并重建子集。使用 fonttools 4.61.1，保持原始字形边界以免替换时文字跳动。日常 Web 构建无须安装字体工具。
+
+```bash
+subset_title_font() {
+  pyftsubset "song$1.woff" --output-file="song-start$1.woff" --text="$2" \
+    --flavor=woff '--name-IDs=*' '--layout-features=*' --no-hinting \
+    --no-recalc-bounds --no-recalc-timestamp
+}
+subset_title_font '' '。一上业两九了交产今件份会你停具到动化发变向吧品地夜好始对小工已帮开录意我把折报接搬收放文早时明昨晚晨晴暂替有本查档检次每深源点照版独留的直离窗立第索纪线组经给者能苇草行要议记里页，'
+subset_title_font '-semibold' '一中事交付代件头委安成我手托报排整晨最有果没演理的示管行调近进'
+```

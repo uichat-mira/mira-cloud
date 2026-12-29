@@ -2,7 +2,11 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { CodeBlock } from "../../src/components/mira-design/index.ts";
-import { loadMarkdownEditor, loadMarkdownText } from "../../src/components/mira-design/content.ts";
+import {
+  loadBasicMarkdown,
+  loadMarkdownEditor,
+  loadMarkdownText,
+} from "../../src/components/mira-design/content.ts";
 
 describe("AGT-049 content component loading", () => {
   it("keeps CodeBlock in the light main component entry", () => {
@@ -24,5 +28,12 @@ describe("AGT-049 content component loading", () => {
   it("loads MarkdownEditor only through its explicit dynamic boundary", async () => {
     const module = await loadMarkdownEditor();
     expect(module.default).toBeTypeOf("function");
+  });
+
+  it("keeps emphasis and lists in the lightweight review renderer", async () => {
+    const { default: BasicMarkdown } = await loadBasicMarkdown();
+    render(<BasicMarkdown>{"**检查范围**\n\n- 开源工具\n- 开发者社区"}</BasicMarkdown>);
+    expect(await screen.findByText("检查范围")).toHaveAttribute("data-streamdown", "strong");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 });

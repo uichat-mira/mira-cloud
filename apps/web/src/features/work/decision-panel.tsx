@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { Button, TextArea } from "../../components/mira-design/index.ts";
+import { Button } from "../../components/mira-design/Button";
+import { TextArea } from "../../components/mira-design/Input";
 import {
   decisionError,
   audienceLimit,

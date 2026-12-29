@@ -20,11 +20,11 @@ afterEach(() => {
 describe("workspace detail routing", () => {
   it.each(["empty", "unavailable"])(
     "never resolves task or artifact metadata through desk=1 in the %s scenario",
-    (scenario) => {
+    async (scenario) => {
       for (const path of ["/tasks/market-research", "/artifacts/market-note"]) {
         open(path + "?view=source&desk=1&scenario=" + scenario);
         expect(
-          screen.getByRole("heading", {
+          await screen.findByRole("heading", {
             name: scenario === "empty" ? "这个情境还没有工作" : "工作数据暂时无法更新",
           }),
         ).toBeInTheDocument();
@@ -69,9 +69,9 @@ describe("workspace detail routing", () => {
       expect(screen.getByRole("navigation", { name: "底部导航" })).toBeInTheDocument();
     },
   );
-  it("uses the regular shell on an explicit active scenario even when a compact link is supplied", () => {
+  it("uses the regular shell on an explicit active scenario even when a compact link is supplied", async () => {
     open("/tasks/market-research?desk=1&scenario=active");
-    expect(screen.getByRole("navigation", { name: "业务工作台" })).toBeInTheDocument();
+    expect(await screen.findByRole("navigation", { name: "业务工作台" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "需要你处理" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "底部导航" })).toBeNull();
   });

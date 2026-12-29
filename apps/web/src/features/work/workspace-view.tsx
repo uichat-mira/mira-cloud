@@ -2,89 +2,26 @@ import "./night/desk.css";
 import "./night/jobs.css";
 import "./work.css";
 import { lazy, Suspense } from "react";
-import { ArrowLeft, CircleHelp, Cloud } from "lucide-react";
+import { Cloud } from "lucide-react";
 import { Link, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router";
-import { ConnectionPanel } from "../connection/connection-panel";
-import { GeneralSettingsPage } from "../settings/general-settings";
-import { NotificationSettingsPage } from "../settings/notification-settings";
-import {
-  NotificationsInboxPage,
-  NotificationDeliveriesPage,
-} from "../notifications/notification-pages";
 import { MiraBrandLogo } from "../workspace-shell/mira-brand";
 import { WorkspaceShellFrame } from "../workspace-shell/workspace-shell-frame";
 import { PreviewDebugBall } from "../preview-debug/preview-debug-ball";
-import { useDecisions, type DecisionView } from "./decision-state";
+import { useDecisions } from "./decision-state";
 import { parsePreviewScenario, type PreviewScenario } from "./fixture-data";
-import { deskDetailPath } from "./night/links";
-import { ArtifactDetail } from "./workspace-artifact";
-import { TaskDetail } from "./workspace-task";
+import { DetailPreview } from "./workspace-detail";
 import { HomePage, PreviewList } from "./workspace-lists";
-import { UnavailableWorkspace, WorkbenchHeader } from "./workspace-parts";
 import { workspaceNavigation } from "./workspace-navigation";
 import {
   detailRoute,
   getContextTitle,
   withPreviewParam,
-  type DetailRoute,
   type PreviewLink,
 } from "./workspace-routing";
 
-function DetailPreview({
-  detail,
-  decisions,
-  scenario,
-  to,
-}: {
-  detail: DetailRoute;
-  decisions: DecisionView;
-  scenario: PreviewScenario;
-  to: PreviewLink;
-}) {
-  if (scenario === "unavailable") return <UnavailableWorkspace to={to} />;
-  if (scenario === "empty") {
-    return (
-      <div className="workbench-empty">
-        <h1>这个情境还没有工作</h1>
-        <p>当前正在预览首次使用的空账户，不包含任何示例任务或成果。</p>
-        <Link to={to("/")} className="workbench-secondary-link">
-          返回工作台
-        </Link>
-      </div>
-    );
-  }
+export { default as DeskDetail } from "./workspace-detail";
 
-  if (detail.kind === "task" && detail.task) {
-    const task = decisions.tasks.find((item) => item.id === detail.task?.id);
-    if (task) return <TaskDetail task={task} view={detail.view} to={to} />;
-  }
-  if (detail.kind === "artifact" && detail.artifact)
-    return (
-      <ArtifactDetail
-        key={detail.artifact.id}
-        artifact={detail.artifact}
-        view={detail.view}
-        to={to}
-      />
-    );
-  return (
-    <div className="workbench-empty">
-      <CircleHelp size={24} aria-hidden="true" />
-      <h1>示例对象不存在</h1>
-      <Link to={to("/")} className="workbench-secondary-link">
-        返回工作台
-      </Link>
-    </div>
-  );
-}
-
-export function DeskDetail({ detail }: { detail: DetailRoute }) {
-  const decisions = useDecisions();
-  return (
-    <DetailPreview decisions={decisions} detail={detail} scenario="active" to={deskDetailPath} />
-  );
-}
-
+const WorkspaceSystemRoutes = lazy(() => import("./workspace-system"));
 const WorkPreviewDebugPanel = lazy(() => import("./work-preview-debug-panel"));
 const DelegationPage = lazy(() => import("./delegation-page"));
 const DelegationReviewLab = lazy(() => import("./delegation-review-lab"));
@@ -190,36 +127,12 @@ export function WorkspaceShell() {
               </Suspense>
             }
           />
-          <Route path="/notifications" element={<NotificationsInboxPage />} />
-          <Route path="/notifications/deliveries" element={<NotificationDeliveriesPage />} />
-          <Route path="/settings/general" element={<GeneralSettingsPage />} />
-          <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
-          <Route
-            path="/diagnostics"
-            element={
-              <div className="workspace-page-body">
-                <WorkbenchHeader
-                  eyebrow="System"
-                  title="连接诊断"
-                  summary="只检查真实基础服务，不代表账号登录和 Agent 执行。"
-                />
-                <ConnectionPanel />
-                <Link to={to("/")} className="workbench-secondary-link mt-5">
-                  <ArrowLeft size={15} aria-hidden="true" /> 返回工作台
-                </Link>
-              </div>
-            }
-          />
           <Route
             path="*"
             element={
-              <div className="workbench-empty">
-                <CircleHelp size={24} aria-hidden="true" />
-                <h1>没有找到这个页面</h1>
-                <Link to={to("/")} className="workbench-secondary-link">
-                  返回工作台
-                </Link>
-              </div>
+              <Suspense fallback={<p role="status">正在打开页面…</p>}>
+                <WorkspaceSystemRoutes to={to} />
+              </Suspense>
             }
           />
         </Routes>

@@ -14,9 +14,12 @@
     "lint": "eslint src scripts tests",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:unit": "NODE_USE_ENV_PROXY=0 vitest run",
-    "check": "pnpm tokens:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build"
+    "check:bundle": "node scripts/check-bundle.ts",
+    "check": "pnpm tokens:check && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build && pnpm check:bundle"
   },
   "dependencies": {
+    "@codemirror/language-data": "6.5.2",
+    "@codemirror/theme-one-dark": "6.1.3",
     "@json-render/core": "0.22.0",
     "@json-render/react": "0.22.0",
     "@milkdown/crepe": "7.21.2",

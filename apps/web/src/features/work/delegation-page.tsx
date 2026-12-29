@@ -1,3 +1,4 @@
+import { ReviewDisclosure, ReviewMarkdown } from "./delegation-markdown";
 import { overnight } from "./overnight-plan";
 import { OvernightAgreement } from "./overnight-agreement";
 import { DelegationAgreement } from "./delegation-agreement";
@@ -52,11 +53,6 @@ import {
 
 const DelegationReviewDocument = lazy(() => import("./delegation-review-document"));
 const DelegationDiffReview = lazy(() => import("./delegation-diff-review"));
-const MarkdownText = lazy(async () => {
-  const { loadMarkdownText } = await import("../../components/mira-design/content");
-  return loadMarkdownText();
-});
-
 function LiveReviewCanvas({
   scenario,
   stage,
@@ -859,25 +855,19 @@ function DelegationReview({
               </div>
             </Suspense>
             {record.history.length > 0 ? (
-              <Suspense
-                fallback={
-                  <p className="delegation-loading" role="status">
-                    正在载入历史正文…
-                  </p>
-                }
+              <ReviewDisclosure
+                className="delegation-history"
+                summary={`历史验收版本 · ${record.history.length}`}
               >
-                <details className="delegation-history">
-                  <summary>历史验收版本 · {record.history.length}</summary>
-                  {record.history.map((snapshot, index) => (
-                    <div className="delegation-history-version" key={index}>
-                      <span>
-                        已接受版本 {index + 1} · 修订 {snapshot.revision}
-                      </span>
-                      <MarkdownText features="basic">{snapshot.markdown}</MarkdownText>
-                    </div>
-                  ))}
-                </details>
-              </Suspense>
+                {record.history.map((snapshot, index) => (
+                  <div className="delegation-history-version" key={index}>
+                    <span>
+                      已接受版本 {index + 1} · 修订 {snapshot.revision}
+                    </span>
+                    <ReviewMarkdown>{snapshot.markdown}</ReviewMarkdown>
+                  </div>
+                ))}
+              </ReviewDisclosure>
             ) : null}
             {!consistent && !streaming ? (
               <div className="delegation-consistency-warning" role="alert">
@@ -1099,7 +1089,7 @@ function DelegationReview({
                 </p>
               }
             >
-              <MarkdownText features="basic">{sourceSnapshot.markdown}</MarkdownText>
+              <ReviewMarkdown>{sourceSnapshot.markdown}</ReviewMarkdown>
             </Suspense>
           ) : (
             <p>来源版本未保留完整正文，无法安全定位。</p>

@@ -64,7 +64,7 @@ it("projects source decisions back on the workbench", async () => {
   await open();
   click("2 件事等你处理");
   fireEvent.click(screen.getByRole("link", { name: /研究摘要，等待你的确认/ }));
-  click("拒绝本次分享");
+  fireEvent.click(await screen.findByRole("button", { name: "拒绝本次分享" }));
   fireEvent.click(screen.getByRole("link", { name: "返回工作台" }));
   expect(await screen.findByRole("button", { name: "1 件事等你处理" })).toBeInTheDocument();
   click("1 件事等你处理");
@@ -163,7 +163,7 @@ it("rolls back the new work when saving its accepted draft fails second", () => 
 it("keeps the same navigation across a result, its version and its source work", async () => {
   await open("/?night=library");
   fireEvent.click(screen.getByRole("link", { name: /市场机会研究摘要/ }));
-  fireEvent.click(screen.getByRole("link", { name: "查看版本记录" }));
+  fireEvent.click(await screen.findByRole("link", { name: "查看版本记录" }));
   fireEvent.click(screen.getByRole("link", { name: "查看成果来源" }));
   fireEvent.click(screen.getByRole("link", { name: "东南亚市场进入研究" }));
   expect(screen.getByRole("region", { name: "需要你处理" })).toBeInTheDocument();
