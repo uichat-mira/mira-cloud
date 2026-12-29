@@ -1,3 +1,5 @@
+import { nightDraftKey, nightRunKey, overnight, overnightPath } from "./overnight-plan";
+import { OvernightAgreement } from "./overnight-agreement";
 import "./delegation.css";
 import {
   ArrowLeft,
@@ -29,6 +31,7 @@ import { createFixtureRevisionProposal } from "./delegation-revision-fixture";
 import type { RevisionCandidate } from "./delegation-revision-poc";
 import {
   DRAFT_STORAGE_KEY,
+  stageReady,
   acceptDocumentStage,
   alignDocumentAgreement,
   beginHistoricalEdit,
@@ -51,6 +54,7 @@ import {
   type DelegationStage,
 } from "./delegation-fixtures";
 
+const OvernightWork = lazy(() => import("./overnight-work"));
 const DelegationReviewDocument = lazy(() => import("./delegation-review-document"));
 const DelegationDiffReview = lazy(() => import("./delegation-diff-review"));
 const MarkdownText = lazy(async () => {
@@ -140,22 +144,23 @@ function parseReturnTo(value: unknown): string {
   return value;
 }
 
-export default function DelegationPage() {
+export default function DelegationPage({ night = false }: { night?: boolean }) {
+  const storageKey = night ? nightDraftKey : DRAFT_STORAGE_KEY;
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
   const [storedDraft] = useState(() => {
     if (typeof window === "undefined") return null;
     try {
-      return parseDelegationDraft(window.sessionStorage.getItem(DRAFT_STORAGE_KEY));
+      return parseDelegationDraft(window.sessionStorage.getItem(storageKey));
     } catch {
       return null;
     }
   });
   // Old review CDP scripts use a dev-only fixture shortcut. A shipped build
   // must never bypass D02 just because a query parameter was supplied.
-  const fixtureQuery = import.meta.env.DEV
-    ? new URLSearchParams(location.search).get("fixture")
-    : null;
+  const fixtureQuery =
+    !night && import.meta.env.DEV ? new URLSearchParams(location.search).get("fixture") : null;
   const fixtureScenario =
     fixtureQuery === "radar" || fixtureQuery === "journey" || fixtureQuery === "venture"
       ? fixtureQuery
@@ -261,6 +266,13 @@ export default function DelegationPage() {
   const historical = historicStage && draft.editingHistorical !== stage;
   const revisingHistory = draft.editingHistorical === stage;
   const consistent = isAgreementConsistent(draft, stage);
+  const [approvedDraft, setApprovedDraft] = useState<typeof draft | null>(null);
+  const canAccept = stageReady(draft, stage) && (!night || stage !== 2 || approvedDraft === draft);
+  useEffect(() => {
+    if (entryPhase !== "review" || demoFinished) return;
+    titleRef.current?.focus({ preventScroll: true });
+    titleRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [stage, entryPhase, demoFinished]);
   const renderedBody = candidate?.preview.markdown ?? record.markdown;
   const latestReviewSource = record.reviewHistory?.at(-1) ?? null;
   const diffSource =
@@ -303,7 +315,13 @@ export default function DelegationPage() {
       label,
       marker: String(index + 1).padStart(2, "0"),
       description:
-        index === stage ? currentStageState : index < acceptedCount ? "已接受" : "等待前一阶段",
+        index === stage
+          ? currentStageState
+          : index < acceptedCount
+            ? "已接受"
+            : index === acceptedCount
+              ? "待你审阅"
+              : "等待前一阶段",
       completed: index < acceptedCount,
       disabled: index > acceptedCount || streaming || preparingRevision || candidate !== null,
     })),
@@ -322,12 +340,12 @@ export default function DelegationPage() {
   useEffect(() => {
     if (entryPhase !== "review") return;
     try {
-      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
       setSaveStatus("saved");
     } catch {
       setSaveStatus("failed");
     }
-  }, [draft, entryPhase]);
+  }, [draft, entryPhase, storageKey]);
 
   useEffect(() => {
     if (entryPhase !== "drafting" || !pendingStart) return;
@@ -335,7 +353,7 @@ export default function DelegationPage() {
     const timer = window.setTimeout(() => {
       try {
         const next = createDelegationDraft(pendingStart.scenario, pendingStart.intent);
-        window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(next));
+        window.sessionStorage.setItem(storageKey, JSON.stringify(next));
         setDraft(next);
         setStage(0);
         setCommentsOpen(false);
@@ -355,7 +373,7 @@ export default function DelegationPage() {
       }
     }, 520);
     return () => window.clearTimeout(timer);
-  }, [entryPhase, pendingStart]);
+  }, [entryPhase, pendingStart, storageKey]);
 
   useEffect(() => {
     if (!streaming) return;
@@ -409,6 +427,10 @@ export default function DelegationPage() {
 
   const startFromIntent = (scenario: DelegationScenarioId, intent: string) => {
     if (entryPhase === "drafting" || intent.trim().length < 2) return;
+    if (!night && scenario === "overnight") {
+      navigate(overnightPath, { state: { intent } });
+      return;
+    }
     setPendingStart({ scenario, intent: intent.trim().slice(0, 500) });
     setEntryPhase("drafting");
   };
@@ -416,12 +438,17 @@ export default function DelegationPage() {
   const returnToIntent = () => {
     // A denied storage operation must not pretend that this draft was cleared.
     try {
-      window.sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      window.sessionStorage.removeItem(storageKey);
+      if (night) window.sessionStorage.removeItem(nightRunKey);
     } catch {
       setSaveStatus("failed");
       return;
     }
     setDraft(createDelegationDraft());
+    setDemoFinished(false);
+    setStage(0);
+    setApprovedDraft(null);
+    setTimelineOpen(false);
     setPendingStart(null);
     setEntryPhase("entry");
     setRestartRequested(false);
@@ -802,7 +829,7 @@ export default function DelegationPage() {
       return;
     }
     try {
-      window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(result.proposedDraft));
+      window.sessionStorage.setItem(storageKey, JSON.stringify(result.proposedDraft));
       setSaveStatus("saved");
     } catch {
       setSaveStatus("failed");
@@ -827,7 +854,7 @@ export default function DelegationPage() {
       unresolved > 0 ||
       historicStage ||
       stage !== acceptedCount ||
-      !consistent ||
+      !canAccept ||
       saveStatus === "failed" ||
       editingBody
     )
@@ -895,10 +922,21 @@ export default function DelegationPage() {
     setMessage("历史修改已提交，本阶段与后续阶段需要依次重新验收。旧版本仍可追溯。");
   };
 
+  if (night && demoFinished && entryPhase === "review") {
+    return (
+      <Suspense fallback={<p>正在打开托管记录…</p>}>
+        <OvernightWork draft={draft} onReset={returnToIntent} />
+      </Suspense>
+    );
+  }
+  const initialIntent = (location.state as { intent?: unknown } | null)?.intent;
   if (entryPhase !== "review") {
     return (
       <section
-        className="workspace-page-body delegation-page delegation-entry-page"
+        className={
+          "workspace-page-body delegation-page delegation-entry-page" +
+          (night ? " night-entry" : "")
+        }
         aria-label="交代工作原型"
       >
         <header className="delegation-header">
@@ -908,6 +946,13 @@ export default function DelegationPage() {
           <span className="delegation-prototype-label">交代工作 · 交互原型</span>
         </header>
         <DelegationIntentEntry
+          nightIntent={
+            night
+              ? typeof initialIntent === "string"
+                ? initialIntent
+                : overnight.intent
+              : undefined
+          }
           phase={entryPhase}
           onStart={startFromIntent}
           onCancel={() => setEntryPhase("entry")}
@@ -918,7 +963,14 @@ export default function DelegationPage() {
   }
 
   return (
-    <section className="workspace-page-body delegation-page" aria-label="交代工作原型">
+    <section
+      className={
+        night
+          ? "workspace-page-body delegation-page night-review"
+          : "workspace-page-body delegation-page"
+      }
+      aria-label="交代工作原型"
+    >
       <header className="delegation-header">
         <button type="button" className="delegation-back" onClick={() => navigate(returnTo)}>
           <ArrowLeft size={16} aria-hidden="true" /> 返回
@@ -935,15 +987,17 @@ export default function DelegationPage() {
         </div>
       </header>
 
-      <div className="delegation-introduction">
-        <div>
-          <p className="delegation-eyebrow">Make room for what matters.</p>
-          <h1>交代一件值得持续完成的事</h1>
-          <p>从你的意图开始。Mira 先整理需求，你再审阅、批注和决定。</p>
+      {!night && (
+        <div className="delegation-introduction">
+          <div>
+            <p className="delegation-eyebrow">Make room for what matters.</p>
+            <h1>交代一件值得持续完成的事</h1>
+            <p>从你的意图开始。Mira 先整理需求，你再审阅、批注和决定。</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      {scenarioId !== "custom" ? (
+      {!night && scenarioId !== "custom" ? (
         <div className="delegation-scenarios" aria-label="试用不同委托情境">
           <span>体验一种工作</span>
           {(["radar", "journey", "venture"] as const).map((id) => (
@@ -992,6 +1046,11 @@ export default function DelegationPage() {
             </nav>
           ) : null}
           <div className="delegation-paper-topline">
+            {night && (
+              <span className="night-mobile-caption">
+                {stage === 0 ? "今晚看什么" : stage === 1 ? "多久看一次" : "明早交给谁"}
+              </span>
+            )}
             <StepIndicator
               className="delegation-paper-stage-viewport"
               ariaLabel="工作主时间轴"
@@ -1009,7 +1068,7 @@ export default function DelegationPage() {
                 type="button"
                 className="delegation-comment-trigger"
                 onClick={() => (commentsOpen ? closeComments() : openComments())}
-                aria-label={currentComments.length ? "批注 · " + currentComments.length : "批注"}
+                aria-label={unresolved ? "批注 · " + unresolved : "批注"}
                 aria-expanded={commentsOpen}
                 aria-controls="delegation-comments-panel"
                 title={
@@ -1017,16 +1076,38 @@ export default function DelegationPage() {
                 }
               >
                 <MessageSquare size={16} aria-hidden="true" />
-                {currentComments.length > 0 ? (
+                {unresolved > 0 ? (
                   <span className="delegation-comment-count" aria-hidden="true">
-                    {currentComments.length}
+                    {unresolved}
                   </span>
                 ) : null}
               </button>
             </div>
           </div>
           <div className="delegation-paper-content">
-            <h2 className="delegation-stage-context-title">{scenario.title}</h2>
+            <h2 ref={titleRef} tabIndex={-1} className="delegation-stage-context-title">
+              {scenario.title}
+              {night ? " · " + scenario.stages[stage] : ""}
+            </h2>
+            {night && stage === 0 && <p className="night-quote">{draft.intent}</p>}
+            {night &&
+              stage === 2 &&
+              !stageReady(draft, stage) &&
+              consistent &&
+              unresolved === 0 && (
+                <p className="night-notice" role="alert">
+                  此前接受的约定有变化。请回看对应阶段，修改后重新接受。
+                </p>
+              )}
+            {night && historical && acceptedCount < 3 && (
+              <button
+                className="delegation-text-action"
+                type="button"
+                onClick={() => reviewStage(acceptedCount as DelegationStage)}
+              >
+                回到待审阶段 <ArrowRight size={14} />
+              </button>
+            )}
 
             {diffSource ? (
               <Suspense
@@ -1181,7 +1262,9 @@ export default function DelegationPage() {
             ) : null}
             {!consistent && !streaming ? (
               <div className="delegation-consistency-warning" role="alert">
-                正文中的「当前约定」与动态控件不一致，暂时不能接受本阶段。
+                {night
+                  ? "正文改动无法自动核对。请还原与控件一致的约定，再接受本阶段。原稿保留在修订历史中。"
+                  : "正文中的「当前约定」与动态控件不一致，暂时不能接受本阶段。"}
                 {!historical ? (
                   <button
                     type="button"
@@ -1190,7 +1273,7 @@ export default function DelegationPage() {
                       setEditingBody(false);
                     }}
                   >
-                    按控件同步约定
+                    {night ? "按控件还原本阶段正文" : "按控件同步约定"}
                   </button>
                 ) : null}
               </div>
@@ -1215,6 +1298,24 @@ export default function DelegationPage() {
               config={candidate?.preview.config ?? record.config}
               onConfigChange={handleConfigChanges}
             />
+            {stage === 1 && record.config["frequency"] === "pending" && (
+              <p className="night-notice" role="alert">
+                频率待确认。请明确选择检查节奏。
+              </p>
+            )}
+            {night &&
+              stage === 2 &&
+              !candidate &&
+              !streaming &&
+              !preparingRevision &&
+              !editingBody && (
+                <OvernightAgreement
+                  draft={draft}
+                  review={reviewStage}
+                  checked={approvedDraft === draft}
+                  onCheck={(ok) => setApprovedDraft(ok ? draft : null)}
+                />
+              )}
 
             {preparingRevision || streaming ? (
               <div className="delegation-streaming" role="status">
@@ -1307,7 +1408,7 @@ export default function DelegationPage() {
                     candidate !== null ||
                     unresolved > 0 ||
                     historicStage ||
-                    !consistent ||
+                    !canAccept ||
                     saveStatus === "failed" ||
                     editingBody ||
                     demoFinished
@@ -1349,7 +1450,9 @@ export default function DelegationPage() {
                 </button>
               </div>
               <p className="delegation-comment-caption">
-                批注属于当前阶段。预设修订不等于真正理解意见，仍由你逐条确认。
+                {unresolved > 0 ? "待处理 " + unresolved + " 条，请逐条核对。" : "没有待处理批注。"}{" "}
+                已解决 {currentComments.filter((c) => c.status === "resolved").length}，已放弃{" "}
+                {comments.filter((c) => c.stage === stage && c.status === "abandoned").length}。
               </p>
               {suggestedComments.length > 0 &&
               !streaming &&

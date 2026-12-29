@@ -1,3 +1,4 @@
+import { revisionNote } from "./overnight-plan";
 import type { DelegationDraft } from "./delegation-document";
 import { delegationScenarios, type DelegationStage } from "./delegation-fixtures";
 import type { RevisionProposal } from "./delegation-revision-poc";
@@ -7,6 +8,7 @@ import type { RevisionProposal } from "./delegation-revision-poc";
 // demo-selection rule, not the proposal engine's authorization boundary.
 const FIXTURE_UNCHANGED_FIELDS = new Set([
   "externalActions",
+  "allowDraft",
   "booking",
   "outreach",
   "askOnDecisions",
@@ -28,7 +30,7 @@ export function createFixtureRevisionProposal(
   ) {
     operations.push({
       kind: "replace-description",
-      text: description + "\n\n这是一段预设演示修订：先核实资料来源，区分已知事实和待确认的事项。",
+      text: description + "\n\n" + revisionNote,
     });
   }
 
@@ -39,12 +41,13 @@ export function createFixtureRevisionProposal(
     if (FIXTURE_UNCHANGED_FIELDS.has(field.id)) continue;
     const previous = record.config[field.id];
     if (field.kind === "choice" && typeof previous === "string") {
-      const position = field.options.findIndex((option) => option.value === previous);
-      if (field.options.length < 2 || position < 0) continue;
+      const choices = field.options.filter((option) => option.value !== "pending");
+      const position = choices.findIndex((option) => option.value === previous);
+      if (choices.length < 2 || position < 0) continue;
       operations.push({
         kind: "set-field",
         field: field.id,
-        value: field.options[(position + 1) % field.options.length]!.value,
+        value: choices[(position + 1) % choices.length]!.value,
       });
       changedFieldCount += 1;
     } else if (field.kind === "toggle" && typeof previous === "boolean") {

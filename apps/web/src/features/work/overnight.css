@@ -1,0 +1,326 @@
+.night-work,
+.night-review,
+.night-agreement,
+.night-options {
+  --night-ink: rgb(var(--mira-color-text-primary));
+  --night-quiet: rgb(var(--mira-color-text-secondary));
+  --night-edge: 1px solid rgb(var(--mira-color-border));
+  --night-accent: rgb(var(--mira-color-primary));
+  color: var(--night-ink);
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.night-work {
+  max-width: 700px;
+  margin-inline: auto;
+  padding: 0 0 calc(48px + env(safe-area-inset-bottom));
+  font-variant-numeric: tabular-nums;
+}
+.night-head,
+.night-head a,
+.night-clock,
+.night-advance,
+.night-controls,
+.night-check,
+.night-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.night-head {
+  justify-content: space-between;
+  color: var(--night-quiet);
+  font-size: 12px;
+  margin-bottom: 20px;
+}
+.night-head a {
+  min-height: 40px;
+}
+.night-work h1,
+.night-work h2,
+.night-agreement h3 {
+  font-family: var(--mira-font-serif);
+  line-height: 1.4;
+}
+.night-work h1 {
+  font-size: clamp(28px, 4vw, 38px);
+  scroll-margin-top: 150px;
+  outline: none;
+}
+.night-work h2,
+.night-agreement h3 {
+  font-size: 19px;
+  font-weight: 500;
+}
+.night-clock {
+  color: var(--night-accent);
+  font-size: 13px;
+  margin: 5px 0 22px;
+}
+.night-current {
+  padding: 20px 0 10px;
+  border-block: var(--night-edge);
+}
+.night-current p,
+.night-finding p,
+.night-log small,
+.night-quote,
+.night-hint,
+.night-agreement dt,
+.night-times dt,
+.night-finding small {
+  color: var(--night-quiet);
+}
+.night-current p {
+  margin-top: 4px;
+}
+.night-times {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 20px 0 12px;
+}
+.night-times dt,
+.night-hint,
+.night-finding small,
+.night-log small {
+  font-size: 12px;
+}
+.night-times dd {
+  font-weight: 500;
+  font-size: clamp(16px, 4vw, 21px);
+}
+.night-times div + div {
+  padding-left: 16px;
+  border-inline-start: var(--night-edge);
+}
+.night-controls,
+.night-advance {
+  flex-wrap: wrap;
+}
+.night-controls {
+  justify-content: space-between;
+  gap: 2px;
+}
+.night-controls button {
+  padding-inline: 6px;
+  min-height: 40px;
+}
+.night-finding {
+  margin: 18px 0 14px;
+}
+.night-finding strong {
+  display: block;
+  margin-block: 4px;
+}
+.night-work .overnight-decision {
+  background: rgb(var(--mira-color-primary) / 0.06);
+  padding: 12px;
+}
+.night-work .overnight-decision button {
+  min-height: 40px;
+}
+.night-advance {
+  margin-top: 20px;
+}
+.night-advance button {
+  min-height: 44px;
+}
+.night-advance button:first-child {
+  flex: 1;
+}
+.night-hint {
+  margin-top: 8px;
+}
+.night-work > h2 {
+  margin: 30px 0 16px;
+}
+.night-log {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.night-log li {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  position: relative;
+  font-size: 13px;
+}
+.night-log time {
+  color: var(--night-quiet);
+}
+.night-log li span {
+  position: relative;
+  padding: 0 0 16px 18px;
+  border-inline-start: var(--night-edge);
+}
+.night-log li:last-child span {
+  border-inline-start-color: transparent;
+}
+.night-log li span:before {
+  content: "";
+  background: var(--night-accent);
+  position: absolute;
+  left: -4px;
+  top: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.night-log small {
+  display: block;
+  margin-top: 4px;
+}
+.night-detail {
+  border-top: var(--night-edge);
+}
+.night-detail summary {
+  cursor: pointer;
+  min-height: 46px;
+  padding: 12px 0;
+}
+.night-work > button:last-of-type {
+  margin-top: 20px;
+}
+.night-options {
+  display: grid;
+  gap: 10px;
+}
+.night-options label,
+.night-check {
+  cursor: pointer;
+  min-height: 40px;
+  accent-color: var(--night-accent);
+}
+.night-options input,
+.night-check input {
+  height: 18px;
+  width: 18px;
+  flex-shrink: 0;
+}
+.night-agreement {
+  border-top: var(--night-edge);
+  margin: 20px 0;
+  padding: 18px 0 4px;
+}
+.night-quote {
+  padding: 0 0 0 14px;
+  border-left: 2px solid rgb(var(--mira-color-primary) / 0.5);
+  margin: 14px 0 20px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.night-agreement dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 10px;
+}
+.night-agreement dt {
+  white-space: nowrap;
+}
+.night-agreement dd {
+  flex: 1;
+}
+.night-agreement button {
+  color: var(--night-accent);
+  min-height: 34px;
+  cursor: pointer;
+}
+.night-notice {
+  color: rgb(var(--mira-color-warning-text));
+  font-size: 13px;
+  margin: 10px 0;
+}
+.night-check {
+  margin: 10px 0 0;
+  font-weight: 500;
+}
+.night-review .delegation-header {
+  margin-bottom: 14px;
+}
+.night-review .delegation-ui-intro,
+.night-review .delegation-section-caption {
+  display: none;
+}
+.night-review .delegation-generated {
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.night-review .delegation-stage-context-title {
+  font-size: clamp(21px, 3vw, 29px);
+  outline: none;
+  scroll-margin-top: 135px;
+}
+.night-review .delegation-paper-content {
+  padding-top: 18px;
+}
+.night-review .delegation-accept,
+.night-review .delegation-quiet-action {
+  min-height: 44px;
+}
+.night-review .delegation-paper-footer {
+  padding-block: 10px;
+}
+@media (max-width: 700px) {
+  .night-review .delegation-ui-flow {
+    gap: 8px;
+  }
+  .night-review .delegation-paper-actions {
+    gap: 8px;
+  }
+  .night-review .delegation-accept {
+    padding-inline: 12px;
+  }
+  .night-work .night-advance button {
+    padding-inline: 12px;
+  }
+  .night-agreement dl > div {
+    gap: 9px;
+  }
+  .night-entry .delegation-entry {
+    margin-top: 28px;
+  }
+  .night-entry .delegation-entry h1 {
+    font-size: clamp(24px, 6.8vw, 30px);
+    text-wrap: balance;
+  }
+  .night-entry .delegation-entry-form textarea {
+    font-size: 16px;
+    line-height: 1.75;
+    min-height: 208px;
+  }
+}
+.night-mobile-caption {
+  display: none;
+}
+@media (max-width: 700px) {
+  .night-review .delegation-paper-topline {
+    justify-content: space-between;
+    padding-block: 2px;
+  }
+  .night-mobile-caption {
+    display: block;
+    font-size: 17px;
+    font-family: var(--mira-font-serif);
+    color: var(--night-ink);
+  }
+  .night-review .delegation-paper-content {
+    padding-top: 12px;
+  }
+  .night-review .night-quote {
+    margin-top: 4px;
+  }
+  .night-review .delegation-compact-progress {
+    font-size: 13px;
+  }
+  .night-review .delegation-topline-actions {
+    margin-right: -8px;
+  }
+  .night-review .delegation-ui-toggle-copy small {
+    font-size: 12px;
+  }
+  .night-review .delegation-paper-footer {
+    padding-inline: 10px;
+  }
+}

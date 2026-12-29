@@ -1,0 +1,110 @@
+.overnight-decision,
+.overnight-draft,
+.overnight-report {
+  min-width: 0;
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.overnight-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 0 8px 14px;
+  border-inline-start: 2px solid rgb(var(--mira-color-primary));
+}
+
+.overnight-decision > div {
+  flex: 1 1 180px;
+}
+
+.overnight-decision p,
+.overnight-coverage p,
+.overnight-finding small,
+.overnight-draft small {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+}
+
+.overnight-decision-actions {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.overnight-decision-actions > button:last-child {
+  grid-column: 1 / -1;
+}
+
+.overnight-decision > button,
+.overnight-decision-actions > button {
+  min-height: 44px;
+}
+
+@media (min-width: 440px) {
+  .overnight-decision-actions {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .overnight-decision-actions > button:last-child {
+    grid-column: auto;
+  }
+}
+
+.overnight-draft blockquote {
+  margin: 10px 0 6px;
+  padding: 14px;
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+  font-size: 15px;
+}
+
+.overnight-draft p + p,
+.overnight-draft small + p,
+.overnight-draft strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.overnight-receipt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overnight-report h3 {
+  margin: 6px 0 14px;
+  font-family: var(--mira-font-serif);
+  font-size: clamp(22px, 4vw, 28px);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.overnight-report h4 {
+  font-weight: 600;
+}
+
+.overnight-finding {
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+
+.overnight-coverage {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+}
+
+.overnight-coverage p,
+.overnight-finding p {
+  margin-top: 4px;
+}

@@ -1,3 +1,4 @@
+import { intervalFromText, nightPlan, overnight, revisionNote } from "./overnight-plan";
 import { z } from "zod";
 import {
   delegationScenarios,
@@ -44,7 +45,7 @@ const commentSchema = z.object({
 });
 const draftSchema = z.object({
   schemaVersion: z.literal(1),
-  scenarioId: z.enum(["radar", "journey", "venture", "custom"]),
+  scenarioId: z.enum(["radar", "journey", "venture", "custom", "overnight"]),
   intent: z.string().max(500),
   stages: z.tuple([stageSchema, stageSchema, stageSchema]),
   acceptedCount: z.number().int().min(0).max(3),
@@ -76,6 +77,17 @@ function extractAgreements(markdown: string): string[] {
 export function isAgreementConsistent(draft: DelegationDraft, stage: DelegationStage): boolean {
   const record = draft.stages[stage];
   const expected = delegationSummary(draft.scenarioId, stage, record.config);
+  if (draft.scenarioId === "overnight") {
+    // Without language understanding only template prose and its known local
+    // revisions can be certified. Never guess which conflicting text to run.
+    const description = stage === 0 ? overnight.text : overnight.sections[stage].description;
+    const prose = record.markdown
+      .split(AGREEMENT_HEADER)[0]
+      ?.trim()
+      .split(/\n\s*\n/);
+    if (!prose || prose[0] !== description || prose.slice(1).some((line) => line !== revisionNote))
+      return false;
+  }
   const found = extractAgreements(record.markdown);
   return found.length === 1 && found[0] === expected;
 }
@@ -96,6 +108,11 @@ export function createDelegationDraft(
   const scenario = delegationScenarios[scenarioId];
   const config = { ...scenario.initialConfig };
   const normalizedIntent = (intentOverride?.trim() || scenario.intent).slice(0, 500);
+  if (scenarioId === "custom" || scenarioId === "overnight") {
+    const interval = intervalFromText(normalizedIntent);
+    config["frequency"] =
+      interval && (scenarioId === "custom" || interval !== "weekly") ? interval : "pending";
+  }
   const makeStage = (stage: DelegationStage): StageDocument => ({
     markdown: buildMarkdown(
       stage === 0 && scenarioId === "custom"
@@ -243,12 +260,38 @@ export function alignDocumentAgreement(
   const current = draft.stages[stage];
   if (stage < draft.acceptedCount && draft.editingHistorical !== stage) return draft;
   const expected = delegationSummary(draft.scenarioId, stage, current.config);
+  if (draft.scenarioId === "overnight") {
+    const description = stage === 0 ? overnight.text : overnight.sections[stage].description;
+    return changeDocumentMarkdown(draft, stage, buildMarkdown(description, expected));
+  }
   const firstHeader = current.markdown.indexOf(AGREEMENT_HEADER);
   // Explicit reconciliation discards text after the agreement heading.
   const prose = (
     firstHeader < 0 ? current.markdown : current.markdown.slice(0, firstHeader)
   ).trimEnd();
   return changeDocumentMarkdown(draft, stage, buildMarkdown(prose, expected));
+}
+
+export function stageReady(draft: DelegationDraft, stage: DelegationStage) {
+  if (!isAgreementConsistent(draft, stage)) return false;
+  if (stage === 1 && draft.stages[1].config["frequency"] === "pending") return false;
+  if (draft.scenarioId !== "overnight" || stage !== 2) return true;
+  return (
+    nightPlan(draft) !== null &&
+    draft.stages
+      .slice(0, 2)
+      .every(
+        (item, i) =>
+          item.accepted &&
+          item.accepted.revision === item.revision &&
+          item.accepted.markdown === item.markdown &&
+          delegationScenarios.overnight.sections[i]!.fields.every(
+            (field) => item.accepted?.config[field.id] === item.config[field.id],
+          ) &&
+          isAgreementConsistent(draft, i as DelegationStage),
+      ) &&
+    !draft.comments.some((item) => item.status === "open" || item.status === "suggested")
+  );
 }
 
 export function acceptDocumentStage(
@@ -263,7 +306,7 @@ export function acceptDocumentStage(
       (comment) =>
         comment.stage === stage && (comment.status === "open" || comment.status === "suggested"),
     ) ||
-    !isAgreementConsistent(draft, stage)
+    !stageReady(draft, stage)
   ) {
     return draft;
   }

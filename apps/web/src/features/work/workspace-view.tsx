@@ -1,3 +1,4 @@
+import { OvernightLink } from "./overnight-link";
 import "./work.css";
 import { lazy, Suspense } from "react";
 import {
@@ -346,6 +347,7 @@ function HomePage({
               " 件工作在手边。"
         }
       />
+      {scenario === "active" && <OvernightLink />}
       {scenario === "empty" ? (
         <EmptyWorkspace onCreate={onCreate} />
       ) : (
@@ -380,6 +382,7 @@ function PreviewList({
   return (
     <>
       <WorkbenchHeader eyebrow={eyebrow} title={title} summary={summary} />
+      {scenario === "active" && <OvernightLink view={view} />}
       {scenario === "empty" ? (
         <EmptyWorkspace onCreate={onCreate} />
       ) : view === "attention" ? (
@@ -797,6 +800,7 @@ function getContextTitle(pathname: string, scenario: PreviewScenario): string {
   const artifactMatch = pathname.match(/^\/artifacts\/([^/]+)$/);
   if (artifactMatch) return findPreviewArtifact(artifactMatch[1])?.title ?? "成果";
   if (pathname === "/new/review-lab") return "批注与 Diff 实验";
+  if (pathname === "/new/overnight") return "AI 行业晨报";
   if (pathname === "/new") return "交代工作";
   if (pathname === "/attention") return "待处理";
   if (pathname === "/artifacts") return "成果";
@@ -1164,6 +1168,14 @@ export function WorkspaceShell() {
           element={
             <Suspense fallback={<p className="workbench-inline-empty">正在准备批注实验…</p>}>
               <DelegationReviewLab />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/new/overnight"
+          element={
+            <Suspense fallback={<p className="workbench-inline-empty">正在打开晨报…</p>}>
+              <DelegationPage key="night" night />
             </Suspense>
           }
         />
