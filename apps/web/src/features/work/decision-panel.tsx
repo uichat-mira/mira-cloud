@@ -1,16 +1,28 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Button, TextArea } from "../../components/mira-design/index.ts";
-import { audienceLimit, decisionReceipt, recordDecision, type Decision } from "./decision-state";
+import {
+  decisionError,
+  audienceLimit,
+  recordDecision,
+  type Decision,
+  type DecisionTask,
+} from "./decision-state";
 import type { PreviewAttention } from "./fixture-data";
 import "./decision-panel.css";
 
-export function TaskDecision({ attention }: { attention: PreviewAttention }) {
+export function TaskDecision({
+  attention,
+  receipt,
+}: {
+  attention: PreviewAttention;
+  receipt: DecisionTask["receipt"];
+}) {
   const { taskId } = attention;
-  const receipt = decisionReceipt(taskId);
   const [reviewing, setReviewing] = useState(false);
   const [audience, setAudience] = useState("");
   const [failed, setFailed] = useState(false);
+  if (receipt === undefined) return <p role="alert">{decisionError}</p>;
   const save = (decision: Decision) => setFailed(!recordDecision(decision));
   const label = receipt ? "处理记录" : "需要你处理";
   return (

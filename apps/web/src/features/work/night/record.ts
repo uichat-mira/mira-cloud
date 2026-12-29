@@ -4,9 +4,10 @@ import {
   createDelegationDraft,
   isAgreementConsistent,
   parseDelegationDraft,
-  stageReady,
+  hasAcceptedAgreement,
   type DelegationDraft,
 } from "../delegation-document";
+import { writeSessionPair } from "../session-pair";
 import { deadlineOf, isSession, start, type Session } from "../overnight-model";
 import { nightDraftKey, nightPlan, nightRunKey } from "../overnight-plan";
 
@@ -15,11 +16,13 @@ export function quickDraft(intent = exampleIntent) {
   return changeDocumentConfig(createDelegationDraft("overnight", intent), 2, "allowDraft", false);
 }
 
-// The concise review can only commit an untouched template. Once somebody
-// starts a detailed review its versions, annotations and gates stay in charge.
+// The brief has a single-choice focus control. A detailed review can include
+// both sources, annotations and prior versions that the brief cannot represent.
 export function canReviewTogether(draft: DelegationDraft) {
   return (
     draft.scenarioId === "overnight" &&
+    !draft.detailedReview &&
+    !(draft.stages[0].config["makers"] && draft.stages[0].config["opensource"]) &&
     !draft.acceptedCount &&
     draft.editingHistorical === null &&
     !draft.pendingComment &&
@@ -67,22 +70,11 @@ export function acceptTogether(draft: DelegationDraft, verified = false) {
 }
 
 export function acceptedPlan(draft: DelegationDraft) {
-  const final = draft.stages[2];
-  if (
-    draft.scenarioId !== "overnight" ||
-    draft.editingHistorical !== null ||
-    draft.acceptedCount !== 3 ||
-    !stageReady(draft, 2) ||
-    !final.accepted ||
-    final.revision !== final.accepted.revision ||
-    final.markdown !== final.accepted.markdown ||
-    final.config["allowDraft"] !== final.accepted.config["allowDraft"]
-  )
-    return null;
-  return nightPlan(draft);
+  return draft.scenarioId === "overnight" && hasAcceptedAgreement(draft) ? nightPlan(draft) : null;
 }
 
 export interface NightRecord {
+  pristine?: true;
   draft: DelegationDraft;
   session: Session | null;
 }
@@ -91,16 +83,17 @@ export function restore(): NightRecord | null {
   try {
     const raw = sessionStorage.getItem(nightDraftKey);
     const run = sessionStorage.getItem(nightRunKey);
-    if (!raw && !run) return { draft: quickDraft(), session: null };
+    if (raw === null && run === null) return { draft: quickDraft(), session: null, pristine: true };
     const draft = parseDelegationDraft(raw);
     if (!draft || draft.scenarioId !== "overnight") return null;
-    if (draft.acceptedCount < 3) return run ? null : { draft, session: null };
+    if (draft.acceptedCount < 3) return run === null ? { draft, session: null } : null;
     const plan = acceptedPlan(draft);
     if (!plan) return null;
     if (run === null) return { draft, session: start(plan) };
     const session: unknown = JSON.parse(run);
     if (
       !isSession(session) ||
+      session.plan.subject !== plan.subject ||
       session.plan.makers !== plan.makers ||
       session.plan.allowDraft !== plan.allowDraft ||
       !!session.plan.opensource !== !!plan.opensource ||
@@ -114,23 +107,15 @@ export function restore(): NightRecord | null {
 }
 
 export function clearNight() {
-  sessionStorage.removeItem(nightRunKey);
-  sessionStorage.removeItem(nightDraftKey);
+  writeSessionPair([nightRunKey, null], [nightDraftKey, null]);
 }
 
 export function saveNight(record: NightRecord | null, next: DelegationDraft, run: Session | null) {
-  if (next !== record?.draft) {
-    const previous = sessionStorage.getItem(nightDraftKey);
+  if (next !== record?.draft && run) {
+    writeSessionPair([nightDraftKey, JSON.stringify(next)], [nightRunKey, JSON.stringify(run)]);
+  } else if (run) {
+    sessionStorage.setItem(nightRunKey, JSON.stringify(run));
+  } else {
     sessionStorage.setItem(nightDraftKey, JSON.stringify(next));
-    // A partially saved fast-forward must not turn into a fresh run on reload.
-    if (run) {
-      try {
-        sessionStorage.setItem(nightRunKey, JSON.stringify(run));
-      } catch (error) {
-        if (previous === null) sessionStorage.removeItem(nightDraftKey);
-        else sessionStorage.setItem(nightDraftKey, previous);
-        throw error;
-      }
-    }
-  } else if (run) sessionStorage.setItem(nightRunKey, JSON.stringify(run));
+  }
 }

@@ -16,12 +16,21 @@ import {
 import { Button } from "../../../components/mira-design/Button";
 import { ModalShell } from "../../../components/mira-design/Modal";
 import { Coast } from "./coast";
-import { START, deadlineOf, timeLabel, type Session } from "../overnight-model";
+import { checkSummary } from "./coverage";
+import {
+  awaitingDecision,
+  isOpen,
+  hasReport,
+  START,
+  deadlineOf,
+  timeLabel,
+  type Session,
+} from "../overnight-model";
 import { cadence, frequencyOf, nightPlan } from "../overnight-plan";
 import type { NightRecord } from "./record";
 import { canReviewTogether } from "./record";
-import { previewTasks, previewArtifacts } from "../fixture-data";
-import { pendingDecisions, taskWithDecision } from "../decision-state";
+import { previewArtifacts } from "../fixture-data";
+import { useDecisions, decisionError } from "../decision-state";
 import { deskDetailPath } from "./links";
 import { jobStatus, type Job } from "./jobs";
 
@@ -98,18 +107,17 @@ export function Home({
   adjust: () => void;
   open: () => void;
   edit: () => void;
-  jobs: Job[];
+  jobs: Job[] | null;
   create: () => void;
 }) {
   const [attention, setAttention] = useState(false);
-  const pending = pendingDecisions();
+  const { pending, tasks } = useDecisions(!archive);
   const { draft, session: s } = record;
   const now = s?.now ?? START;
   const morning = now >= 30 * 60;
   const delivered = s?.report === "delivered";
-  const needsAction =
-    s && s.decision === "pending" && (s.status === "active" || s.status === "paused");
-  const count = pending.length + Number(Boolean(needsAction));
+  const needsAction = s && awaitingDecision(s);
+  const count = (pending?.length ?? 0) + Number(Boolean(needsAction));
   const reviewed = !canReviewTogether(draft);
   const freq = frequencyOf(draft.stages[1].config["frequency"]);
   const greeting = now < 1440 ? "晚上好" : morning ? "早上好" : "夜深了";
@@ -120,24 +128,21 @@ export function Home({
   function board(kind: "work" | "library") {
     const work = kind === "work";
     const include = work
-      ? tab === "work" ||
-        (s
-          ? s.status === "active" || s.status === "paused" || s.cancellation === "requested"
-          : reviewed)
-      : delivered || s?.report === "ready" || s?.summary;
-    const visibleJobs = jobs.filter((job) =>
+      ? tab === "work" || (s ? isOpen(s) || s.cancellation === "requested" : reviewed)
+      : s && (hasReport(s) || s.summary);
+    const visibleJobs = (jobs ?? []).filter((job) =>
       work ? tab === "work" || (job.state !== "done" && job.state !== "ended") : job.outputs.length,
     );
     const total =
       visibleJobs.length +
       Number(Boolean(include)) +
-      (work ? previewTasks.length : previewArtifacts.length);
+      (work ? tasks.length : previewArtifacts.length);
     return (
       <section className="desk-board">
         <div className="desk-row">
           <h2>
             {work ? "手头的事" : "最近交付"}
-            <small>{total}</small>
+            {jobs && <small>{total}</small>}
           </h2>
           {work && (
             <button className="desk-tool desk-new" onClick={create}>
@@ -188,8 +193,8 @@ export function Home({
           </Link>
         ))}
         {work
-          ? previewTasks.map(taskWithDecision).map((task) => {
-              const action = pending.find((p) => p.taskId === task.id);
+          ? tasks.map((task) => {
+              const action = pending?.find((p) => p.taskId === task.id);
               return (
                 <Link className="desk-item" key={task.id} to={deskDetailPath("/tasks/" + task.id)}>
                   <span className={action ? "desk-wait" : "desk-active"}>
@@ -253,7 +258,9 @@ export function Home({
                 {greeting}，<em>Tomz</em>
                 <span>。</span>
               </h1>
-              {count ? (
+              {!pending ? (
+                <p role="alert">{decisionError}</p>
+              ) : count ? (
                 <button className="desk-tool desk-attention" onClick={() => setAttention(true)}>
                   {count} 件事等你处理
                   <ChevronRight />
@@ -293,11 +300,7 @@ export function Home({
                         ? "尚未送达"
                         : s.status === "ended"
                           ? "记录已保留"
-                          : "已检查 " +
-                            s.checks.filter((c) => c.kind !== "skipped").length +
-                            " 次 · " +
-                            due +
-                            " 交付"}
+                          : "已检查 " + checkSummary(s.checks).checked + " 次 · " + due + " 交付"}
                 </small>
               )}
               <Button variant="primary" size="lg" onClick={open}>
@@ -340,7 +343,7 @@ export function Home({
               <ChevronRight />
             </button>
           )}
-          {pending.map((p) => (
+          {pending?.map((p) => (
             <Link className="desk-item" key={p.id} to={deskDetailPath("/tasks/" + p.taskId)}>
               <div>
                 <strong>{p.title}</strong>

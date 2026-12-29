@@ -21,6 +21,9 @@ import {
   deadlineOf,
   decide,
   milestones,
+  isOpen,
+  hasReport,
+  awaitingDecision,
   nextCheck,
   resume,
   timeLabel,
@@ -129,8 +132,8 @@ export default function OvernightWork({
   reset: () => void;
   onContinue?: () => void;
 }) {
-  const open = s.status === "active" || s.status === "paused";
-  const report = s.report === "ready" || s.report === "delivered";
+  const open = isOpen(s);
+  const report = hasReport(s);
   const next = milestones(s.plan).find((at) => at > s.now);
   const deadline = deadlineOf(s.plan);
   return (
@@ -170,7 +173,7 @@ export default function OvernightWork({
       ) : (
         <Closing session={s} update={update} />
       )}
-      {s.decision === "pending" && open ? (
+      {awaitingDecision(s) ? (
         <OvernightDecision session={s} onDecide={(answer) => update(decide(s, answer))} />
       ) : s.decision === "returned" && open ? (
         <Resubmit session={s} update={update} />

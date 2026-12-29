@@ -1,6 +1,11 @@
 import { z } from "zod";
-import { DRAFT_STORAGE_KEY, stageReady, type DelegationDraft } from "../delegation-document";
+import {
+  DRAFT_STORAGE_KEY,
+  hasAcceptedAgreement,
+  type DelegationDraft,
+} from "../delegation-document";
 import { delegationScenarios, delegationSummary } from "../delegation-fixtures";
+import { writeSessionPair } from "../session-pair";
 
 const key = "omm-private-work-v1";
 const reference = z.object({
@@ -28,6 +33,8 @@ const jobSchema = z.object({
   bookmarked: z.boolean(),
 });
 
+const jobsSchema = jobSchema.array();
+
 export type Job = z.infer<typeof jobSchema>;
 export type Source = z.infer<typeof reference>;
 export type Assignment = Pick<
@@ -38,11 +45,21 @@ export type JobAction = "start" | "finish" | "pause" | "resume" | "end" | "bookm
 
 export function readJobs(): Job[] {
   const value = sessionStorage.getItem(key);
-  return value === null ? [] : jobSchema.array().parse(JSON.parse(value));
+  return value === null ? [] : jobsSchema.parse(JSON.parse(value));
 }
 
-function store(jobs: Job[]) {
-  sessionStorage.setItem(key, JSON.stringify(jobSchema.array().parse(jobs)));
+// Use null for an unavailable list. Mutations call readJobs directly so a
+// broken snapshot can never be overwritten with an empty collection.
+export function loadJobList() {
+  try {
+    return readJobs();
+  } catch {
+    return null;
+  }
+}
+
+function encodeJobs(jobs: Job[]) {
+  return JSON.stringify(jobsSchema.parse(jobs));
 }
 
 function newJob(assignment: Assignment): Job {
@@ -58,44 +75,21 @@ function newJob(assignment: Assignment): Job {
 
 export function saveAssignment(assignment: Assignment) {
   const job = newJob(assignment);
-  store([job, ...readJobs()]);
+  sessionStorage.setItem(key, encodeJobs([job, ...readJobs()]));
   return job.id;
 }
 
-// A saved receipt and its draft must agree even when the second write hits
-// the storage quota. There is no asynchronous work between these writes.
 function storeReviewed(jobs: Job[], draft: DelegationDraft, jobId: string) {
-  const previous = sessionStorage.getItem(key);
-  store(jobs);
-  try {
-    sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ ...draft, jobId }));
-  } catch (error) {
-    if (previous === null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, previous);
-    throw error;
-  }
+  writeSessionPair(
+    [key, encodeJobs(jobs)],
+    [DRAFT_STORAGE_KEY, JSON.stringify({ ...draft, jobId })],
+  );
   return jobId;
 }
 
 export function saveReviewedJob(draft: DelegationDraft) {
   const stages = [0, 1, 2] as const;
-  if (
-    draft.scenarioId === "overnight" ||
-    draft.acceptedCount !== 3 ||
-    draft.pendingComment ||
-    draft.editingHistorical !== null ||
-    draft.comments.some((c) => c.status === "open" || c.status === "suggested") ||
-    stages.some((i) => {
-      const stage = draft.stages[i];
-      return (
-        !stageReady(draft, i) ||
-        !stage.accepted ||
-        stage.accepted.revision !== stage.revision ||
-        stage.markdown !== stage.accepted.markdown ||
-        Object.entries(stage.config).some(([key, value]) => stage.accepted?.config[key] !== value)
-      );
-    })
-  )
+  if (draft.scenarioId === "overnight" || !hasAcceptedAgreement(draft))
     throw new Error("请先确认全部约定");
   const scenario = delegationScenarios[draft.scenarioId];
   const review = stages.map((i) => ({
@@ -147,7 +141,7 @@ export function transition(job: Job, action: JobAction): Job {
     return step("ended", "已结束后续安排，保留原有记录");
   if (action === "resume" && job.state === "paused")
     return step("waiting", "已恢复，错过的检查不补做");
-  if (action === "pause" && (job.state === "received" || job.state === "waiting"))
+  if (action === "pause" && job.recurring && (job.state === "received" || job.state === "waiting"))
     return step("paused", "已暂停后续检查");
   const round = job.outputs.length + 1;
   if (action === "start" && (job.state === "received" || job.state === "waiting"))
@@ -172,8 +166,15 @@ export function updateJob(job: Job, action: JobAction) {
   const current = readJobs();
   const index = current.findIndex((item) => item.id === job.id);
   const existing = current[index];
-  if (!existing || existing.events.length !== job.events.length) throw new Error("工作状态已变化");
-  current[index] = transition(existing, action);
-  store(current);
+  if (
+    !existing ||
+    existing.events.length !== job.events.length ||
+    existing.bookmarked !== job.bookmarked
+  )
+    throw new Error("工作状态已变化");
+  const next = transition(existing, action);
+  if (next === existing) return current;
+  current[index] = next;
+  sessionStorage.setItem(key, encodeJobs(current));
   return current;
 }

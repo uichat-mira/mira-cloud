@@ -22,18 +22,20 @@ export function CreateWork({ source, close, created }: Props) {
     "只读，成果留在私人工作台，不外发、不付费",
   ];
   function submit() {
+    let id: string;
     try {
-      const id = saveAssignment({
+      id = saveAssignment({
         title: intent.trim().slice(0, 36),
         intent: intent.trim(),
         terms,
         recurring,
         source,
       });
-      created(id);
     } catch {
       setError("未能保存委托，请检查浏览器存储后重试。");
+      return;
     }
+    created(id);
   }
   return (
     <ModalShell

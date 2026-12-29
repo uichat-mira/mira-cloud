@@ -92,3 +92,20 @@ describe("source task decisions", () => {
     );
   });
 });
+
+it("does not turn an unreadable decision receipt back into another approval request", () => {
+  recordDecision({ taskId: "market-research", choice: "approved" });
+  const get = Storage.prototype.getItem;
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key) {
+    const value = get.call(this, key);
+    return value?.includes("approved") ? "truncated" : value;
+  });
+  openWorkspace("/tasks/market-research");
+  expect(screen.queryByRole("button", { name: "审阅并批准" })).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("无法读取处理记录");
+  cleanup();
+  openWorkspace("/?scenario=active");
+  expect(screen.queryByText(/件事需要你处理/)).toBeNull();
+  expect(screen.queryByText("当前没有需要你处理的事项。")).toBeNull();
+  expect(screen.getByRole("alert")).toHaveTextContent("无法读取处理记录");
+});

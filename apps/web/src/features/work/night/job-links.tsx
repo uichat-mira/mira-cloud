@@ -1,14 +1,8 @@
 import { Link } from "react-router";
-import { jobStatus, readJobs } from "./jobs";
+import { jobStatus, type Job } from "./jobs";
 
-export function JobLinks({ view }: { view?: "tasks" | "artifacts" | "attention" }) {
-  if (view === "attention") return null;
-  let jobs;
-  try {
-    jobs = readJobs();
-  } catch {
-    return <p role="alert">暂时无法读取本标签页的委托。</p>;
-  }
+export function JobLinks({ jobs, view }: { jobs: Job[] | null; view?: "tasks" | "artifacts" }) {
+  if (!jobs) return <p role="alert">暂时无法读取本标签页的委托。</p>;
   const library = view === "artifacts";
   return (
     <>

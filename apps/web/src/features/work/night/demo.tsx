@@ -4,7 +4,15 @@ import { ModalShell } from "../../../components/mira-design/Modal";
 import { Link } from "react-router";
 import { AvailabilityExamples } from "./availability";
 import { RecoveryControls, Resubmit } from "./recovery";
-import { type Session, advance, decide, milestones, start, timeLabel } from "../overnight-model";
+import {
+  type Session,
+  isOpen,
+  advance,
+  decide,
+  milestones,
+  start,
+  timeLabel,
+} from "../overnight-model";
 import { nightPlan, overnightPath } from "../overnight-plan";
 import { decisionNotes, OvernightDecision } from "../overnight-output";
 import { canReviewTogether, exampleIntent, quickDraft, type NightRecord } from "./record";
@@ -15,6 +23,7 @@ export function Demo({
   close,
   reset,
   jump,
+  review,
   update,
 }: {
   record: NightRecord;
@@ -22,6 +31,7 @@ export function Demo({
   close: () => void;
   reset: () => void;
   jump: (at: number) => void;
+  review: () => void;
   update: (next: Session) => void;
 }) {
   const { session, draft } = record;
@@ -33,7 +43,7 @@ export function Demo({
   const [approval, setApproval] = useState(false);
   const template = quickDraft();
   const canJump = session
-    ? session.status === "active" || session.status === "paused"
+    ? isOpen(session)
     : canReviewTogether(draft) &&
       draft.intent === exampleIntent &&
       !plan?.allowDraft &&
@@ -97,7 +107,12 @@ export function Demo({
         重新体验
         <ChevronRight />
       </button>
-      {!session && <Link to={overnightPath}>打开逐阶段审阅</Link>}
+      {!session &&
+        (record.pristine ? (
+          <Link to={overnightPath}>打开逐阶段审阅</Link>
+        ) : (
+          <button onClick={review}>打开逐阶段审阅</button>
+        ))}
       <Link to="/?night=archive" onClick={close}>
         仅余成果的工作台
       </Link>

@@ -8,8 +8,8 @@
     "dev": "pnpm tokens:check && vite --host 127.0.0.1",
     "build": "pnpm tokens:check && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "tokens:generate": "tsx scripts/generate-tokens.ts",
-    "tokens:check": "tsx scripts/generate-tokens.ts --check",
+    "tokens:generate": "node scripts/generate-tokens.ts",
+    "tokens:check": "node scripts/generate-tokens.ts --check",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.ts\" \"tests/**/*.{ts,tsx}\" \"*.{ts,json,html}\"",
     "lint": "eslint src scripts tests",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -50,7 +50,6 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
     "jsdom": "31.0.0",
-    "tsx": "4.23.15",
     "typescript": "5.9.3",
     "vite": "8.3.7",
     "vitest": "5.1.0"

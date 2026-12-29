@@ -10,6 +10,7 @@ import {
   FIRST,
   FREQUENCIES,
   nextCheck,
+  isOpen,
   pause,
   resume,
   timeLabel,
@@ -81,7 +82,7 @@ export function Management({ session, update }: ManagementProps) {
   const [panel, setPanel] = useState<keyof typeof titles | null>(null);
   const close = useCallback(() => setPanel(null), []);
   const paused = session.status === "paused";
-  if (!paused && session.status !== "active") return null;
+  if (!isOpen(session)) return null;
   const ready = session.report === "ready";
   const delivery = timeLabel(deadlineOf(session.plan));
   function apply(next: Session) {

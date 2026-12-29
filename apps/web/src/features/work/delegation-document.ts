@@ -65,6 +65,7 @@ const draftSchema = z.object({
     })
     .optional(),
   jobId: z.string().min(1).optional(),
+  detailedReview: z.literal(true).optional(),
   historicalCommentBackup: z.array(commentSchema).nullable().optional(),
 });
 
@@ -290,6 +291,28 @@ export function alignDocumentAgreement(
   return changeDocumentMarkdown(draft, stage, buildMarkdown(prose, expected));
 }
 
+function matchesAcceptedStage({ accepted, revision, markdown, config }: StageDocument) {
+  return (
+    accepted !== null &&
+    accepted.revision === revision &&
+    accepted.markdown === markdown &&
+    Object.keys(accepted.config).length === Object.keys(config).length &&
+    Object.entries(config).every(([key, value]) => accepted.config[key] === value)
+  );
+}
+
+// Both forms hand off the exact document the user reviewed, including every
+// accepted field. An unsent comment is still work in progress.
+export function hasAcceptedAgreement(draft: DelegationDraft) {
+  return (
+    draft.acceptedCount === draft.stages.length &&
+    draft.editingHistorical === null &&
+    !draft.pendingComment &&
+    !draft.comments.some((item) => item.status === "open" || item.status === "suggested") &&
+    ([0, 1, 2] as const).every((i) => matchesAcceptedStage(draft.stages[i]) && stageReady(draft, i))
+  );
+}
+
 export function stageReady(draft: DelegationDraft, stage: DelegationStage) {
   if (!isAgreementConsistent(draft, stage)) return false;
   if (stage === 1 && draft.stages[1].config["frequency"] === "pending") return false;
@@ -299,18 +322,9 @@ export function stageReady(draft: DelegationDraft, stage: DelegationStage) {
   if (draft.stages[1].config["deadline"] !== draft.stages[2].config["deadline"]) return false;
   return (
     nightPlan(draft) !== null &&
-    draft.stages
-      .slice(0, 2)
-      .every(
-        (item, i) =>
-          item.accepted &&
-          item.accepted.revision === item.revision &&
-          item.accepted.markdown === item.markdown &&
-          delegationScenarios.overnight.sections[i]!.fields.every(
-            (field) => item.accepted?.config[field.id] === item.config[field.id],
-          ) &&
-          isAgreementConsistent(draft, i as DelegationStage),
-      ) &&
+    ([0, 1] as const).every(
+      (i) => matchesAcceptedStage(draft.stages[i]) && isAgreementConsistent(draft, i),
+    ) &&
     !draft.comments.some((item) => item.status === "open" || item.status === "suggested")
   );
 }

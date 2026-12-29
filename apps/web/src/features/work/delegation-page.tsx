@@ -1,7 +1,7 @@
-import { nightDraftKey, nightRunKey, overnight, overnightPath } from "./overnight-plan";
+import { overnight } from "./overnight-plan";
 import { OvernightAgreement } from "./overnight-agreement";
 import { DelegationAgreement } from "./delegation-agreement";
-import { saveReviewedJob } from "./night/jobs";
+import { useDelegationEntry, useReviewDraft } from "./delegation-session";
 import "./delegation.css";
 import {
   ArrowLeft,
@@ -15,13 +15,11 @@ import {
   Plus,
   Square,
   WandSparkles,
-  X,
 } from "lucide-react";
 import { Renderer, JSONUIProvider } from "@json-render/react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { TextSelection } from "@milkdown/kit/prose/state";
-import type { EditorView } from "@milkdown/kit/prose/view";
-import type { TextReviewAnchor } from "./delegation-review-poc";
+import { useReviewNotes } from "./delegation-notes";
+import { DelegationCommentPanel, SelectionAction } from "./delegation-comments";
 import DelegationIntentEntry from "./delegation-intent-entry";
 import ConfirmDialog from "../../components/mira-design/ConfirmDialog";
 import { StepIndicator } from "../../components/mira-design/StepIndicator";
@@ -32,7 +30,7 @@ import { findPreviewArtifact, parsePreviewScenario } from "./fixture-data";
 import { createFixtureRevisionProposal, revisionPreviewLines } from "./delegation-revision-fixture";
 import type { RevisionCandidate } from "./delegation-revision-poc";
 import {
-  DRAFT_STORAGE_KEY,
+  type DelegationDraft,
   stageReady,
   acceptDocumentStage,
   alignDocumentAgreement,
@@ -42,11 +40,7 @@ import {
   changeDocumentMarkdown,
   createDelegationDraft,
   isAgreementConsistent,
-  parseDelegationDraft,
-  type DocumentSnapshot,
-  resolveSelectedSuggestedComments,
   submitHistoricalRevision,
-  updateReviewComments,
 } from "./delegation-document";
 import {
   buildDelegationSpec,
@@ -62,14 +56,6 @@ const MarkdownText = lazy(async () => {
   const { loadMarkdownText } = await import("../../components/mira-design/content");
   return loadMarkdownText();
 });
-
-type CommentStatus = "open" | "suggested" | "resolved" | "abandoned";
-const statusLabels: Record<CommentStatus, string> = {
-  open: "待处理",
-  suggested: "已建议处理（演示）",
-  resolved: "已解决",
-  abandoned: "已放弃",
-};
 
 function LiveReviewCanvas({
   scenario,
@@ -146,131 +132,21 @@ function parseReturnTo(value: unknown): string {
 }
 
 export default function DelegationPage({ night = false }: { night?: boolean }) {
-  const storageKey = night ? nightDraftKey : DRAFT_STORAGE_KEY;
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
-  const fresh = !night && new URLSearchParams(location.search).get("fresh") === "1";
-  const [hasNightDraft] = useState(() => {
-    try {
-      return !!sessionStorage.getItem(nightDraftKey);
-    } catch {
-      return false;
-    }
-  });
-  const [storedDraft] = useState(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const saved = parseDelegationDraft(window.sessionStorage.getItem(storageKey));
-      return fresh && saved?.acceptedCount === 3 && saved.editingHistorical === null ? null : saved;
-    } catch {
-      return null;
-    }
-  });
-  const [seedIntent, setSeedIntent] = useState(() => {
-    const seed = (location.state as { seedIntent?: unknown } | null)?.seedIntent;
-    return !night && typeof seed === "string" && seed.trim() !== storedDraft?.intent
-      ? seed.slice(0, 500)
-      : "";
-  });
-  // Consume this navigation once. Reload and history must not create another job.
-  useEffect(() => {
-    if (!fresh) return;
-    if (!storedDraft) {
-      try {
-        const saved = parseDelegationDraft(sessionStorage.getItem(storageKey));
-        if (saved?.acceptedCount === 3 && saved.editingHistorical === null)
-          sessionStorage.removeItem(storageKey);
-      } catch {
-        // The entry keeps its text and reports any storage failure on submit.
-      }
-    }
-    const query = new URLSearchParams(location.search);
-    query.delete("fresh");
-    navigate(
-      { pathname: location.pathname, search: query.toString() },
-      { replace: true, state: location.state },
-    );
-  }, [fresh, location, navigate, storageKey, storedDraft]);
-  // Old review CDP scripts use a dev-only fixture shortcut. A shipped build
-  // must never bypass D02 just because a query parameter was supplied.
-  const fixtureQuery =
-    !night && import.meta.env.DEV ? new URLSearchParams(location.search).get("fixture") : null;
-  const fixtureScenario =
-    fixtureQuery === "radar" || fixtureQuery === "journey" || fixtureQuery === "venture"
-      ? fixtureQuery
-      : null;
-  const [entryPhase, setEntryPhase] = useState<"entry" | "drafting" | "error" | "review">(() =>
-    storedDraft || fixtureScenario ? "review" : "entry",
-  );
-  const [pendingStart, setPendingStart] = useState<{
-    scenario: DelegationScenarioId;
-    intent: string;
-  } | null>(null);
-  const [restartRequested, setRestartRequested] = useState(false);
-  const [draft, setDraft] = useState(
-    () => storedDraft ?? createDelegationDraft(fixtureScenario ?? "radar"),
-  );
-  const [saveStatus, setSaveStatus] = useState<"saved" | "failed">("saved");
-  const scenarioId = draft.scenarioId;
-  const [stage, setStage] = useState<DelegationStage>(
-    () =>
-      draft.editingHistorical ??
-      (draft.acceptedCount === 3 ? 2 : (draft.acceptedCount as DelegationStage)),
-  );
-  const [timelineOpen, setTimelineOpen] = useState(false);
-  const startWithComment =
-    night && !!storedDraft && new URLSearchParams(location.search).has("comment");
-  const [commentsOpen, setCommentsOpen] = useState(startWithComment);
-  const [selectionAnchor, setPendingAnchor] = useState<TextReviewAnchor | null>(null);
-  const [stageTarget, setWholeStageComment] = useState(startWithComment);
-  const pendingStage = draft.pendingComment?.stage;
-  const pending = pendingStage === stage ? draft.pendingComment : undefined;
-  const commentText = pending?.text ?? "";
-  const pendingAnchor = pending ? pending.anchor : selectionAnchor;
-  const wholeStageComment = pending ? !pending.anchor : stageTarget;
-  const compose = (text: string, anchor = pendingAnchor) => {
-    setDraft((previous) => ({
-      ...previous,
-      pendingComment: text ? { stage, text, anchor } : undefined,
-    }));
-    setPendingAnchor(anchor);
-    setWholeStageComment(!anchor);
-  };
-  const [selectionPosition, setSelectionPosition] = useState<{ left: number; top: number } | null>(
-    null,
-  );
-  const [activeCommentId, setActiveCommentId] = useState<number | null>(null);
-  const [selectedCommentIds, setSelectedCommentIds] = useState<number[]>([]);
-  const documentViewRef = useRef<EditorView | null>(null);
-  const sheetScrollRef = useRef(0);
-  const commentIntentRef = useRef(false);
-  const [revision, setRevision] = useState(0);
-  const [streamStep, setStreamStep] = useState(0);
-  const [preview, setPreview] = useState<RevisionCandidate | null>(null);
-  const streaming = preview !== null;
-  const [preparingRevision, setPreparingRevision] = useState(false);
-  const [candidate, setCandidate] = useState<RevisionCandidate | null>(null);
-  const revisionEngineRef = useRef<typeof import("./delegation-revision-poc") | null>(null);
-  const revisionRequestRef = useRef(0);
-  const [sourceCommentId, setSourceCommentId] = useState<number | null>(null);
-  const [message, setMessage] = useState("");
-
-  useEffect(
-    () => () => {
-      revisionRequestRef.current += 1;
-    },
-    [],
-  );
-  useEffect(() => {
-    setSelectedCommentIds([]);
-  }, [scenarioId, stage]);
-  const [editingBody, setEditingBody] = useState(false);
-  const [providerEpoch, setProviderEpoch] = useState(0);
-  const demoFinished =
-    draft.acceptedCount === draft.stages.length && draft.editingHistorical === null;
-  const [pendingScenario, setPendingScenario] = useState<DelegationScenarioId | null>(null);
-  const scenario = delegationScenarios[scenarioId];
+  const [discardInvalid, setDiscardInvalid] = useState(false);
+  const {
+    session,
+    initialDraft,
+    hasNightDraft,
+    seedIntent,
+    retryRead,
+    clearFailed,
+    restart,
+    start,
+    cancel,
+    phase,
+  } = useDelegationEntry(night);
   const returnTo = parseReturnTo((location.state as { returnTo?: unknown } | null)?.returnTo);
   // Only a known, explicitly opened Fixture artifact may seed this local demo.
   // The title is not the artifact's body, and this grants no access rights.
@@ -280,78 +156,225 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
   );
   const exampleArtifact =
     activeSource && artifactMatch ? findPreviewArtifact(artifactMatch[1]) : undefined;
-  const comments = draft.comments;
+  const initialIntent = (location.state as { intent?: unknown } | null)?.intent;
+  if (!initialDraft) {
+    return (
+      <section
+        className={
+          "workspace-page-body delegation-page delegation-entry-page" +
+          (night ? " night-entry" : "")
+        }
+        aria-label="交代工作原型"
+      >
+        <header className="delegation-header">
+          <button type="button" className="delegation-back" onClick={() => navigate(returnTo)}>
+            <ArrowLeft size={16} aria-hidden="true" /> 返回
+          </button>
+          <span className="delegation-prototype-label">交代工作 · 交互原型</span>
+        </header>
+        {session.state !== "loaded" ? (
+          <>
+            <p role="alert">
+              {session.state === "invalid"
+                ? "草稿记录不完整，原记录已保留。"
+                : "无法读取草稿，请检查浏览器存储后重试。"}
+            </p>
+            <button className="delegation-text-action" type="button" onClick={retryRead}>
+              重试读取
+            </button>
+            {session.state === "invalid" && (
+              <>
+                <button
+                  className="delegation-text-action"
+                  type="button"
+                  onClick={() => setDiscardInvalid(true)}
+                >
+                  放弃损坏的记录
+                </button>
+                <ModalShell
+                  open={discardInvalid}
+                  title="恢复交代工作"
+                  width={440}
+                  footer={null}
+                  onClose={() => setDiscardInvalid(false)}
+                >
+                  <ConfirmDialog
+                    title="确认放弃无法读取的记录？"
+                    description={
+                      night
+                        ? "将清除本标签页的晨报草稿和检查记录，无法撤销。"
+                        : "将清除本标签页的这份草稿，无法撤销。已交代的其他工作仍保留。"
+                    }
+                    tone="warning"
+                    cancelText="保留记录"
+                    confirmText="确认放弃"
+                    onCancel={() => setDiscardInvalid(false)}
+                    onConfirm={restart}
+                  />
+                  {clearFailed && <p role="alert">未能清除记录，请检查浏览器存储权限。</p>}
+                </ModalShell>
+              </>
+            )}
+          </>
+        ) : (
+          <DelegationIntentEntry
+            seedIntent={seedIntent}
+            hasNightDraft={hasNightDraft}
+            nightIntent={
+              night
+                ? typeof initialIntent === "string"
+                  ? initialIntent
+                  : overnight.intent
+                : undefined
+            }
+            phase={phase}
+            onStart={start}
+            onCancel={cancel}
+            exampleArtifact={exampleArtifact}
+          />
+        )}
+      </section>
+    );
+  }
+  return (
+    <DelegationReview
+      initial={initialDraft}
+      night={night}
+      returnTo={returnTo}
+      hasNewIntent={!!seedIntent}
+      startWithComment={night && new URLSearchParams(location.search).has("comment")}
+      clearFailed={clearFailed}
+      restart={restart}
+    />
+  );
+}
+
+type ReviewProps = {
+  initial: DelegationDraft;
+  night: boolean;
+  returnTo: string;
+  hasNewIntent: boolean;
+  startWithComment: boolean;
+  clearFailed: boolean;
+  restart: () => void;
+};
+
+function DelegationReview({
+  initial,
+  night,
+  returnTo,
+  hasNewIntent,
+  startWithComment,
+  clearFailed,
+  restart,
+}: ReviewProps) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const navigate = useNavigate();
+  const [restartRequested, setRestartRequested] = useState(false);
+  const { draft, setDraft, saveFailed, commit, retrySave } = useReviewDraft(initial, night);
+  const [saveError, setSaveError] = useState("");
+  function save(next: DelegationDraft, error: string, final = false) {
+    if (!commit(next, final)) {
+      setSaveError(error);
+      return false;
+    }
+    setSaveError("");
+    return true;
+  }
+  const scenarioId = draft.scenarioId;
+  const [stage, setStage] = useState<DelegationStage>(
+    () =>
+      draft.editingHistorical ??
+      (draft.acceptedCount === 3 ? 2 : (draft.acceptedCount as DelegationStage)),
+  );
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
+  const [revision, setRevision] = useState(0);
+  const [streamStep, setStreamStep] = useState(0);
+  const [preview, setPreview] = useState<RevisionCandidate | null>(null);
+  const streaming = preview !== null;
+  const [preparingRevision, setPreparingRevision] = useState(false);
+  const [candidate, setCandidate] = useState<RevisionCandidate | null>(null);
+  const revisionEngineRef = useRef<typeof import("./delegation-revision-poc") | null>(null);
+  const revisionRequestRef = useRef(0);
+  const [message, setNotice] = useState("");
+  function setMessage(text: string) {
+    setSaveError("");
+    setNotice(text);
+  }
+
+  useEffect(
+    () => () => {
+      revisionRequestRef.current += 1;
+    },
+    [],
+  );
+  const [editingBody, setEditingBody] = useState(false);
+  const [providerEpoch, setProviderEpoch] = useState(0);
+  const demoFinished =
+    draft.acceptedCount === draft.stages.length && draft.editingHistorical === null;
+  const [pendingScenario, setPendingScenario] = useState<DelegationScenarioId | null>(null);
+  const scenario = delegationScenarios[scenarioId];
+
   const acceptedCount = draft.acceptedCount;
   const record = draft.stages[stage];
-  // Abandoning closes a review item. Retain its status in the session draft
-  // for version provenance, but never show it as active work or a text mark.
-  const currentComments = comments.filter(
-    (comment) => comment.stage === stage && comment.status !== "abandoned",
-  );
-  const suggestedComments = currentComments.filter((comment) => comment.status === "suggested");
-  const selectedSuggestedCommentIds = suggestedComments
-    .filter((comment) => selectedCommentIds.includes(comment.id))
-    .map((comment) => comment.id);
-  const documentAnchors = useMemo(
-    () =>
-      comments.flatMap((comment): TextReviewAnchor[] =>
-        comment.stage === stage &&
-        comment.status !== "abandoned" &&
-        comment.anchor &&
-        comment.anchor.version.revision === record.revision
-          ? [
-              {
-                id: String(comment.id),
-                version: comment.anchor.version,
-                from: comment.anchor.from,
-                to: comment.anchor.to,
-                excerpt: comment.excerpt,
-                status: comment.anchor.status,
-              },
-            ]
-          : [],
-      ),
-    [comments, stage, record.revision],
-  );
-  const unresolved = currentComments.filter(
-    (comment) => comment.status === "open" || comment.status === "suggested",
-  ).length;
   const historicStage = stage < acceptedCount;
   const historical = historicStage && draft.editingHistorical !== stage;
   const revisingHistory = draft.editingHistorical === stage;
+  const previewing = streaming || preparingRevision || candidate !== null;
+  const readOnly = previewing || historical;
+  const canReviewStage = (index: number) =>
+    index <= acceptedCount && !previewing && draft.editingHistorical === null;
+  const notes = useReviewNotes({
+    draft,
+    stage,
+    candidate,
+    editingBody,
+    startWithComment,
+    locked: readOnly,
+    setDraft,
+    setMessage,
+  });
+  const {
+    pending,
+    pendingStage,
+    commentsOpen,
+    openComments,
+    closeComments,
+    currentComments,
+    unresolved,
+    sourceCommentId,
+    sourceVersion,
+    sourceSnapshot,
+    sourceComment,
+    closeSource,
+  } = notes;
   const consistent = isAgreementConsistent(draft, stage);
   const [approvedDraft, setApprovedDraft] = useState<typeof draft | null>(null);
+  const configReadOnly = !!pending?.anchor || readOnly || editingBody;
+  const canRevise = !draft.pendingComment && !readOnly && !editingBody && !saveFailed && consistent;
   const canAccept =
-    !draft.pendingComment &&
+    canRevise &&
+    unresolved === 0 &&
+    stage === acceptedCount &&
+    !demoFinished &&
     stageReady(draft, stage) &&
     (!night || stage !== 2 || approvedDraft === draft);
   useEffect(() => {
-    if (entryPhase !== "review" || demoFinished) return;
+    if (demoFinished) return;
     titleRef.current?.focus({ preventScroll: true });
     titleRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [stage, entryPhase, demoFinished]);
+  }, [stage, demoFinished]);
   const renderedBody = candidate?.preview.markdown ?? record.markdown;
   const latestReviewSource = record.reviewHistory?.at(-1) ?? null;
   const diffSource =
     candidate?.baseline ?? (streaming || preparingRevision ? null : latestReviewSource);
   const diffResult = candidate?.preview ?? record;
-  const sourceComment = currentComments.find((item) => item.id === sourceCommentId);
-  const sourceVersion = sourceComment?.anchor?.version.revision;
-  const sourceSnapshot: DocumentSnapshot | null =
-    sourceVersion === undefined
-      ? null
-      : sourceVersion === record.revision
-        ? record
-        : ((candidate?.baseline.revision === sourceVersion
-            ? candidate.baseline
-            : record.reviewHistory?.find((item) => item.revision === sourceVersion)) ?? null);
   const hasDraftProgress =
-    streaming ||
-    preparingRevision ||
-    candidate !== null ||
+    previewing ||
     acceptedCount > 0 ||
     !!draft.pendingComment ||
-    comments.length > 0 ||
+    draft.comments.length > 0 ||
     draft.editingHistorical !== null ||
     draft.stages.some((item) => item.revision > 0);
 
@@ -383,7 +406,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               ? "待你审阅"
               : "等待前一阶段",
       completed: index < acceptedCount,
-      disabled: index > acceptedCount || streaming || preparingRevision || candidate !== null,
+      disabled: !canReviewStage(index),
     })),
     {
       step: stageCount,
@@ -394,45 +417,6 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
       disabled: !jobPath,
     },
   ];
-
-  // The entry is not a created task or a saved draft. Only commit the
-  // document to browser session storage once the user explicitly asks to draft.
-  useEffect(() => {
-    if (entryPhase !== "review") return;
-    try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(draft));
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("failed");
-    }
-  }, [draft, entryPhase, storageKey]);
-
-  useEffect(() => {
-    if (entryPhase !== "drafting" || !pendingStart) return;
-    // This is a local template demonstration, not a fake AI request.
-    const timer = window.setTimeout(() => {
-      try {
-        const next = createDelegationDraft(pendingStart.scenario, pendingStart.intent);
-        window.sessionStorage.setItem(storageKey, JSON.stringify(next));
-        setDraft(next);
-        setSeedIntent("");
-        setStage(0);
-        setCommentsOpen(false);
-        setPendingAnchor(null);
-        setWholeStageComment(false);
-        setRevision(0);
-        setStreamStep(0);
-        setPreview(null);
-        setEditingBody(false);
-        setMessage("");
-        setEntryPhase("review");
-        if (window.scrollY > 0) window.scrollTo(0, 0);
-      } catch {
-        setEntryPhase("error");
-      }
-    }, 520);
-    return () => window.clearTimeout(timer);
-  }, [entryPhase, pendingStart, storageKey]);
 
   useEffect(() => {
     if (!streaming) return;
@@ -451,19 +435,17 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
   }, [preview, streaming, stage]);
 
   const setScenario = (next: DelegationScenarioId) => {
+    if (!save(createDelegationDraft(next), "未能保存新情境，原稿仍保留。")) {
+      setPendingScenario(null);
+      return;
+    }
     revisionRequestRef.current += 1;
     setPreparingRevision(false);
     setPreview(null);
     setCandidate(null);
-    setSourceCommentId(null);
-    setDraft(createDelegationDraft(next));
     setStage(0);
     setTimelineOpen(false);
-    setCommentsOpen(false);
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    commentIntentRef.current = false;
-    setActiveCommentId(null);
+    notes.resetPanel();
     setRevision(0);
     setStreamStep(0);
     setEditingBody(false);
@@ -480,49 +462,8 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
     setScenario(next);
   };
 
-  const startFromIntent = (scenario: DelegationScenarioId, intent: string) => {
-    if (entryPhase === "drafting" || intent.trim().length < 2) return;
-    if (!night && scenario === "overnight" && !hasNightDraft) {
-      navigate(overnightPath, { state: { intent } });
-      return;
-    }
-    // The guided morning report owns a single session slot. Never open it
-    // with another request if doing so would discard that new request.
-    const target = !night && scenario === "overnight" ? "custom" : scenario;
-    setPendingStart({ scenario: target, intent: intent.trim().slice(0, 500) });
-    setEntryPhase("drafting");
-  };
-
-  const returnToIntent = () => {
-    // A denied storage operation must not pretend that this draft was cleared.
-    try {
-      window.sessionStorage.removeItem(storageKey);
-      if (night) window.sessionStorage.removeItem(nightRunKey);
-    } catch {
-      setSaveStatus("failed");
-      return;
-    }
-    setDraft(createDelegationDraft());
-    setStage(0);
-    setApprovedDraft(null);
-    setTimelineOpen(false);
-    setPendingStart(null);
-    setEntryPhase("entry");
-    setRestartRequested(false);
-    revisionRequestRef.current += 1;
-    setPreparingRevision(false);
-    setPreview(null);
-    setCandidate(null);
-    setSourceCommentId(null);
-    setCommentsOpen(false);
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    setMessage("");
-  };
-
   const handleConfigChanges = (changes: Array<{ path: string; value: unknown }>) => {
-    if (pending?.anchor) return;
-    if (streaming || preparingRevision || candidate || historical || editingBody) return;
+    if (configReadOnly) return;
     setDraft((previous) =>
       changes.reduce((next, change) => {
         if (!change.path.startsWith("/config/")) return next;
@@ -536,297 +477,8 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
     );
   };
 
-  const openComments = () => {
-    if (!commentsOpen) sheetScrollRef.current = window.scrollY;
-    setCommentsOpen(true);
-  };
-
-  const closeComments = (restoreReadingPosition = true) => {
-    setCommentsOpen(false);
-    commentIntentRef.current = false;
-    setWholeStageComment(false);
-    setPendingAnchor(null);
-    setSelectionPosition(null);
-    if (restoreReadingPosition && window.matchMedia?.("(max-width: 700px)").matches) {
-      window.requestAnimationFrame(() => window.scrollTo(0, sheetScrollRef.current));
-    }
-  };
-
-  useEffect(() => {
-    if (!commentsOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeComments();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [commentsOpen]);
-
-  const addComment = () => {
-    const text = commentText.trim();
-    // Opening the review list alone never authorizes a new comment. Even a
-    // programmatic submit needs either a proven text anchor or explicit
-    // whole-stage intent, not an implicit fallthrough to "本阶段整体".
-    if (
-      !text ||
-      (!pendingAnchor && !wholeStageComment) ||
-      streaming ||
-      preparingRevision ||
-      candidate ||
-      historical
-    )
-      return;
-    const view = documentViewRef.current;
-    if (
-      pendingAnchor &&
-      (!view ||
-        pendingAnchor.status !== "active" ||
-        pendingAnchor.version.stage !== stage ||
-        pendingAnchor.version.revision !== record.revision ||
-        pendingAnchor.from >= pendingAnchor.to ||
-        pendingAnchor.to > view.state.doc.content.size ||
-        view.state.doc.textBetween(pendingAnchor.from, pendingAnchor.to, " ") !==
-          pendingAnchor.excerpt)
-    ) {
-      setMessage("原文已变动。可以改为批注整个阶段，或放弃草稿后重新选择原文。");
-      setPendingAnchor(null);
-      return;
-    }
-    setDraft((previous) =>
-      updateReviewComments({ ...previous, pendingComment: undefined }, (items) => {
-        const id = Math.max(0, ...items.map((item) => item.id)) + 1;
-        return [
-          ...items,
-          {
-            id,
-            stage,
-            excerpt: pendingAnchor ? pendingAnchor.excerpt : "本阶段整体",
-            ...(pendingAnchor
-              ? {
-                  anchor: {
-                    from: pendingAnchor.from,
-                    to: pendingAnchor.to,
-                    version: pendingAnchor.version,
-                    status: "active" as const,
-                  },
-                }
-              : {}),
-            text,
-            status: "open" as const,
-          },
-        ];
-      }),
-    );
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    commentIntentRef.current = false;
-    openComments();
-    setMessage("批注已加入本次演示草稿。还没有提交给真实 Agent。");
-  };
-
-  const loadDemoComments = () => {
-    if (
-      streaming ||
-      preparingRevision ||
-      candidate ||
-      historical ||
-      editingBody ||
-      currentComments.length > 0
-    )
-      return;
-    const examples = [
-      "请先说明如何核实资料来源。",
-      "研究重点需要更具体。",
-      "保留尚未确认的范围和风险。",
-    ];
-    setDraft((previous) =>
-      updateReviewComments(previous, (items) => {
-        const firstId = Math.max(0, ...items.map((item) => item.id)) + 1;
-        return [
-          ...items,
-          ...examples.map((text, offset) => ({
-            id: firstId + offset,
-            stage,
-            excerpt: "本阶段整体",
-            text,
-            status: "open" as const,
-          })),
-        ];
-      }),
-    );
-    setMessage("已加入三条演示批注，供集中修订体验；并未提交给 AI。");
-  };
-
-  const updateAnchors = (nextAnchors: TextReviewAnchor[]) => {
-    setDraft((previous) => {
-      let changed = false;
-      const byId = new Map(nextAnchors.map((anchor) => [anchor.id, anchor]));
-      const updated = previous.comments.map((comment) => {
-        if (comment.stage !== stage || !comment.anchor) return comment;
-        const next = byId.get(String(comment.id));
-        if (
-          !next ||
-          (next.from === comment.anchor.from &&
-            next.to === comment.anchor.to &&
-            next.status === comment.anchor.status)
-        )
-          return comment;
-        changed = true;
-        return {
-          ...comment,
-          anchor: {
-            ...comment.anchor,
-            from: next.from,
-            to: next.to,
-            status: next.status,
-          },
-        };
-      });
-      return changed ? { ...previous, comments: updated } : previous;
-    });
-  };
-
-  const openAnchoredComment = (id: string) => {
-    const index = Number(id);
-    if (!Number.isSafeInteger(index)) return;
-    setActiveCommentId(index);
-    openComments();
-    window.requestAnimationFrame(() =>
-      document.getElementById("delegation-comment-" + id)?.scrollIntoView({ block: "nearest" }),
-    );
-  };
-
-  const jumpToCommentSource = (commentId: number) => {
-    const entry = currentComments.find((item) => item.id === commentId);
-    const anchor = entry?.anchor;
-    if (!anchor) return;
-    // Old anchors always belong to the source revision, not matching text in
-    // the new document. Never attempt implicit cross-version relocation.
-    if (candidate || anchor.version.revision !== record.revision) {
-      if (
-        !record.reviewHistory?.some((item) => item.revision === anchor.version.revision) &&
-        candidate?.baseline.revision !== anchor.version.revision
-      ) {
-        setMessage("批注来源版本未保存，不能猜测在新版中的位置。");
-        return;
-      }
-      setSourceCommentId(commentId);
-      return;
-    }
-    const view = documentViewRef.current;
-    if (anchor.status !== "active" || !view) return;
-    if (
-      anchor.to > view.state.doc.content.size ||
-      view.state.doc.textBetween(anchor.from, anchor.to, " ") !== entry.excerpt
-    ) {
-      setMessage("原文定位已失效，无法安全跳转。");
-      return;
-    }
-    setActiveCommentId(commentId);
-    closeComments(false);
-    window.requestAnimationFrame(() => {
-      view.focus();
-      view.dispatch(
-        view.state.tr
-          .setSelection(TextSelection.create(view.state.doc, anchor.from, anchor.to))
-          .scrollIntoView(),
-      );
-      // The read-only editor may not paint its internal selection into the native
-      // browser Selection. Resolve it via ProseMirror DOM coordinates, not text search.
-      const start = view.domAtPos(anchor.from);
-      const end = view.domAtPos(anchor.to);
-      const range = document.createRange();
-      range.setStart(start.node, start.offset);
-      range.setEnd(end.node, end.offset);
-      const selection = window.getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-      view.dom
-        .querySelector('[data-anchor-id="' + commentId + '"]')
-        ?.scrollIntoView({ block: "center" });
-    });
-  };
-
-  const updateComment = (id: number, status: "resolved" | "abandoned") => {
-    if (streaming || preparingRevision || candidate) return;
-    setDraft((previous) =>
-      updateReviewComments(previous, (items) =>
-        items.map((comment) => (comment.id === id ? { ...comment, status } : comment)),
-      ),
-    );
-    setSelectedCommentIds((previous) => previous.filter((selectedId) => selectedId !== id));
-  };
-
-  const toggleSuggestedCommentSelection = (id: number, checked: boolean) => {
-    if (streaming || preparingRevision || candidate || historical) return;
-    if (!suggestedComments.some((comment) => comment.id === id)) return;
-    setSelectedCommentIds((previous) =>
-      checked
-        ? previous.includes(id)
-          ? previous
-          : [...previous, id]
-        : previous.filter((selectedId) => selectedId !== id),
-    );
-  };
-
-  const confirmSelectedComments = () => {
-    if (streaming || preparingRevision || candidate || historical) return;
-    const selectedIds = selectedSuggestedCommentIds;
-    if (selectedIds.length === 0) return;
-    setDraft((previous) => resolveSelectedSuggestedComments(previous, stage, selectedIds));
-    setSelectedCommentIds((previous) =>
-      previous.filter((selectedId) => !selectedIds.includes(selectedId)),
-    );
-  };
-
-  const clearDocumentSelection = () => {
-    // Once the user explicitly opens the composer, preserve the chosen excerpt
-    // until they submit or dismiss it; focusing the textarea collapses Selection.
-    if (commentsOpen || commentIntentRef.current) return;
-    setPendingAnchor(null);
-    setSelectionPosition(null);
-  };
-
-  const selectDocumentText = (anchor: TextReviewAnchor) => {
-    // A visible review rail must continue accepting new source selections.
-    // The sidebar composer uses the latest stable range; the floating entry
-    // is only needed while the review rail is closed.
-    if (streaming || preparingRevision || candidate || historical || editingBody) return;
-    if (pending) return;
-    if (anchor.excerpt.length > 600) {
-      setMessage("选区过长，请选择不超过 600 字的段落。");
-      return;
-    }
-    setPendingAnchor(anchor);
-    setWholeStageComment(false);
-    const view = documentViewRef.current;
-    const container = view?.dom.closest(".delegation-document-text");
-    if (view && container) {
-      try {
-        const pos = view.coordsAtPos(anchor.to);
-        const box = container.getBoundingClientRect();
-        setSelectionPosition({
-          left: Math.max(0, Math.min(box.width - 155, pos.left - box.left)),
-          top: Math.max(0, Math.min(box.height - 12, pos.bottom - box.top + 8)),
-        });
-      } catch {
-        // Browser-less unit runners have no text geometry; the entry stays in flow.
-        setSelectionPosition(null);
-      }
-    }
-  };
-
   const beginRevision = async () => {
-    if (
-      draft.pendingComment ||
-      streaming ||
-      preparingRevision ||
-      candidate ||
-      historical ||
-      editingBody ||
-      !consistent ||
-      saveStatus === "failed"
-    )
-      return;
+    if (!canRevise) return;
     const request = ++revisionRequestRef.current;
     setPreparingRevision(true);
     setMessage("");
@@ -834,9 +486,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
     // proposed document. Preserve desktop's side-by-side review rail.
     if (window.matchMedia?.("(max-width: 700px)").matches) closeComments(false);
     setEditingBody(false);
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    commentIntentRef.current = false;
+    notes.resetSelection();
     setStreamStep(0);
     try {
       // Keep the ProseMirror proposal engine out of /new's first-load bundle.
@@ -882,59 +532,35 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
       setMessage("草稿或批注已发生变化（" + result.reason + "），请重新生成候选。");
       return;
     }
-    try {
-      window.sessionStorage.setItem(storageKey, JSON.stringify(result.proposedDraft));
-      setSaveStatus("saved");
-    } catch {
-      setSaveStatus("failed");
-      setMessage("无法保存修订。原稿保持不变，请检查浏览器存储状态。");
-      return;
-    }
-    setDraft(result.proposedDraft);
+    if (!save(result.proposedDraft, "无法保存修订。原稿保持不变，请检查浏览器存储状态。")) return;
     setCandidate(null);
     setStreamStep(0);
     setRevision((previous) => previous + 1);
     setProviderEpoch((previous) => previous + 1);
-    setPendingAnchor(null);
-    setSelectionPosition(null);
+    notes.resetSelection();
     setMessage("已采用本地演示修订，旧版本已保留。批注仍须由你逐条确认。");
   };
 
   const accept = () => {
-    if (
-      streaming ||
-      preparingRevision ||
-      candidate !== null ||
-      unresolved > 0 ||
-      historicStage ||
-      stage !== acceptedCount ||
-      !canAccept ||
-      saveStatus === "failed" ||
-      editingBody
-    )
-      return;
+    if (!canAccept) return;
     const accepted = acceptDocumentStage(draft, stage);
     if (accepted === draft) return;
-    let next = accepted;
-    if (stage === finalStageIndex) {
-      try {
-        if (night) sessionStorage.setItem(storageKey, JSON.stringify(accepted));
-        else next = { ...accepted, jobId: saveReviewedJob(accepted) };
-      } catch {
-        setMessage("未能保存委托，仍保留在待审阶段。请检查浏览器存储后重试。");
-        return;
-      }
-    }
-    setDraft(next);
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    commentIntentRef.current = false;
+    if (
+      !save(
+        accepted,
+        stage === finalStageIndex
+          ? "未能保存委托，仍保留在待审阶段。请检查浏览器存储后重试。"
+          : "未能保存本阶段，仍保留在待审阶段。请重试。",
+        stage === finalStageIndex,
+      )
+    )
+      return;
+    notes.resetSelection();
     if (stage === finalStageIndex) {
       setMessage(`${stageCount} 个阶段已经验收（演示），没有创建真实任务，也没有启动执行。`);
       return;
     }
     setStage((stage + 1) as DelegationStage);
-    setPendingAnchor(null);
     setRevision(0);
     setStreamStep(0);
     setEditingBody(false);
@@ -942,91 +568,38 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
   };
 
   const reviewStage = (target: DelegationStage) => {
-    if (
-      candidate ||
-      streaming ||
-      preparingRevision ||
-      target > acceptedCount ||
-      draft.editingHistorical !== null
-    )
-      return;
+    if (!canReviewStage(target)) return;
     setStage(target);
     setRevision(0);
     setStreamStep(0);
     setEditingBody(false);
-    setPendingAnchor(null);
-    setWholeStageComment(false);
-    commentIntentRef.current = false;
-    setCommentsOpen(false);
-    setActiveCommentId(null);
+    notes.resetPanel();
     setTimelineOpen(false);
     setMessage("");
   };
 
   const startHistoricalRevision = () => {
-    if (draft.pendingComment || streaming || preparingRevision || candidate || !historical) return;
-    setDraft((previous) => beginHistoricalEdit(previous, stage));
+    if (draft.pendingComment || previewing || !historical) return;
+    if (!save(beginHistoricalEdit(draft, stage), "未能保存修改草稿，仍保留原验收版本。")) return;
     setMessage("历史验收仍然有效。只有提交修改才会要求本阶段及后续阶段重新验收。");
   };
 
   const cancelHistoricalRevision = () => {
-    setDraft(cancelHistoricalEdit);
+    if (!save(cancelHistoricalEdit(draft), "未能放弃修改，请重试。")) return;
     setProviderEpoch((value) => value + 1);
     setEditingBody(false);
     setMessage("已放弃本次历史修改草稿，原验收版本保持不变。");
   };
 
   const submitHistorical = () => {
-    if (
-      draft.pendingComment ||
-      !revisingHistory ||
-      !consistent ||
-      saveStatus === "failed" ||
-      streaming ||
-      editingBody
-    )
-      return;
-    setDraft(submitHistoricalRevision);
+    if (!canRevise || !revisingHistory) return;
+    if (!save(submitHistoricalRevision(draft), "未能保存历史修改，请重试。")) return;
     setEditingBody(false);
     setMessage("历史修改已提交，本阶段与后续阶段需要依次重新验收。旧版本仍可追溯。");
   };
 
-  if (night && demoFinished && entryPhase === "review") {
+  if (night && demoFinished) {
     return <Navigate to="/?night=progress" replace />;
-  }
-  const initialIntent = (location.state as { intent?: unknown } | null)?.intent;
-  if (entryPhase !== "review") {
-    return (
-      <section
-        className={
-          "workspace-page-body delegation-page delegation-entry-page" +
-          (night ? " night-entry" : "")
-        }
-        aria-label="交代工作原型"
-      >
-        <header className="delegation-header">
-          <button type="button" className="delegation-back" onClick={() => navigate(returnTo)}>
-            <ArrowLeft size={16} aria-hidden="true" /> 返回
-          </button>
-          <span className="delegation-prototype-label">交代工作 · 交互原型</span>
-        </header>
-        <DelegationIntentEntry
-          seedIntent={seedIntent}
-          hasNightDraft={hasNightDraft}
-          nightIntent={
-            night
-              ? typeof initialIntent === "string"
-                ? initialIntent
-                : overnight.intent
-              : undefined
-          }
-          phase={entryPhase}
-          onStart={startFromIntent}
-          onCancel={() => setEntryPhase("entry")}
-          exampleArtifact={exampleArtifact}
-        />
-      </section>
-    );
   }
 
   return (
@@ -1046,7 +619,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
           <button
             type="button"
             className="delegation-text-action"
-            onClick={() => (jobPath ? returnToIntent() : setRestartRequested(true))}
+            onClick={() => (jobPath ? restart() : setRestartRequested(true))}
           >
             <Plus size={14} aria-hidden="true" /> 新交代
           </button>
@@ -1064,7 +637,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
         </div>
       )}
 
-      {seedIntent && storedDraft && !demoFinished && (
+      {hasNewIntent && !demoFinished && (
         <p className="delegation-inline-message" role="status">
           已恢复上次未完成的审阅。新输入的内容已保留，点「新交代」可切换到新委托。
         </p>
@@ -1107,9 +680,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                 <button
                   key={label}
                   type="button"
-                  disabled={
-                    index > acceptedCount || streaming || preparingRevision || candidate !== null
-                  }
+                  disabled={!canReviewStage(index)}
                   onClick={() => reviewStage(index as DelegationStage)}
                 >
                   {index + 1}. {label} {index < acceptedCount ? "✓" : ""}
@@ -1138,7 +709,6 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               }}
             />
             <div className="delegation-topline-actions">
-              {saveStatus === "failed" ? <span role="status">会话保存失败</span> : null}
               <button
                 type="button"
                 className="delegation-comment-trigger"
@@ -1240,11 +810,11 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                   <PenLine size={13} aria-hidden="true" /> 修改本阶段
                 </button>
               ) : null}
-              {!streaming && !preparingRevision && !candidate && !historical ? (
+              {!readOnly ? (
                 <button
                   type="button"
                   onClick={() => {
-                    setPendingAnchor(null);
+                    notes.resetSelection();
                     setEditingBody(!editingBody);
                   }}
                   disabled={!!pending?.anchor && !editingBody}
@@ -1259,7 +829,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               <div
                 className="delegation-document-text"
                 data-editing={editingBody}
-                data-has-selection={pendingAnchor !== null && !pending && !commentsOpen}
+                data-has-selection={notes.showSelection}
               >
                 <DelegationReviewDocument
                   key={
@@ -1277,59 +847,15 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                         historical)
                   }
                   markdown={renderedBody}
-                  editable={
-                    editingBody && !preparingRevision && !streaming && !candidate && !historical
-                  }
-                  anchors={candidate ? [] : documentAnchors}
+                  editable={editingBody && !readOnly}
+                  {...notes.editor}
                   version={{ stage, revision: candidate?.preview.revision ?? record.revision }}
-                  onReady={(view) => {
-                    documentViewRef.current = candidate ? null : view;
-                  }}
                   onChange={(value) =>
                     !candidate &&
                     setDraft((previous) => changeDocumentMarkdown(previous, stage, value))
                   }
-                  onSelection={(selection) => {
-                    if (!candidate) selectDocumentText(selection);
-                  }}
-                  onSelectionCleared={clearDocumentSelection}
-                  onAnchorsChange={(anchors) => {
-                    if (!preparingRevision && !candidate) updateAnchors(anchors);
-                  }}
-                  onOpenAnchor={(id) => {
-                    if (!preparingRevision && !candidate) openAnchoredComment(id);
-                  }}
                 />
-                {pendingAnchor &&
-                !pending &&
-                !commentsOpen &&
-                !editingBody &&
-                !preparingRevision &&
-                !streaming &&
-                !candidate &&
-                !historical ? (
-                  <button
-                    type="button"
-                    className={
-                      selectionPosition
-                        ? "delegation-selected-comment is-floating"
-                        : "delegation-selected-comment"
-                    }
-                    style={
-                      selectionPosition
-                        ? { left: selectionPosition.left, top: selectionPosition.top }
-                        : undefined
-                    }
-                    onPointerDown={(event) => {
-                      commentIntentRef.current = true;
-                      if (event.pointerType === "mouse") event.preventDefault();
-                    }}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={openComments}
-                  >
-                    <MessageSquare size={14} aria-hidden="true" /> 批注所选文字
-                  </button>
-                ) : null}
+                <SelectionAction notes={notes} />
               </div>
             </Suspense>
             {record.history.length > 0 ? (
@@ -1385,14 +911,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               stage={stage}
               revision={revision}
               streamStep={streamStep}
-              readonly={
-                !!pending?.anchor ||
-                preparingRevision ||
-                streaming ||
-                candidate !== null ||
-                historical ||
-                editingBody
-              }
+              readonly={configReadOnly}
               config={candidate?.preview.config ?? record.config}
               onConfigChange={handleConfigChanges}
             />
@@ -1402,9 +921,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               </p>
             )}
             {stage === 2 &&
-              !candidate &&
-              !streaming &&
-              !preparingRevision &&
+              !previewing &&
               !editingBody &&
               (night ? (
                 <>
@@ -1437,7 +954,25 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                 </button>
               </div>
             ) : null}
-            {message ? (
+            {saveFailed && (
+              <p role="alert" className="delegation-inline-message">
+                <span>会话保存失败</span>，本次编辑仍在当前页面。
+                <button className="delegation-text-action" type="button" onClick={retrySave}>
+                  重试保存
+                </button>
+              </p>
+            )}
+            {clearFailed && !restartRequested && (
+              <p role="alert" className="delegation-inline-message">
+                <span>会话保存失败</span>，未能清除原稿，请重试。
+              </p>
+            )}
+            {saveError && (
+              <p role="alert" className="delegation-inline-message">
+                {saveError}
+              </p>
+            )}
+            {message && !saveError && !saveFailed ? (
               <p className="delegation-inline-message" role="status">
                 {message}
               </p>
@@ -1470,13 +1005,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                   <button
                     type="button"
                     className="delegation-accept"
-                    disabled={
-                      !!draft.pendingComment ||
-                      !consistent ||
-                      streaming ||
-                      saveStatus === "failed" ||
-                      editingBody
-                    }
+                    disabled={!canRevise}
                     onClick={submitHistorical}
                   >
                     提交修改并重新验收
@@ -1488,14 +1017,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                   type="button"
                   className="delegation-quiet-action"
                   onClick={beginRevision}
-                  disabled={
-                    !!draft.pendingComment ||
-                    preparingRevision ||
-                    streaming ||
-                    editingBody ||
-                    !consistent ||
-                    saveStatus === "failed"
-                  }
+                  disabled={!canRevise}
                 >
                   <WandSparkles size={16} aria-hidden="true" />
                   {unresolved > 0 ? "根据批注修订" : "演示流式修订"}
@@ -1535,7 +1057,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
                     unresolved > 0 ||
                     historicStage ||
                     !canAccept ||
-                    saveStatus === "failed" ||
+                    saveFailed ||
                     editingBody ||
                     demoFinished
                   }
@@ -1551,236 +1073,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
           ) : null}
         </article>
 
-        {commentsOpen ? (
-          <div className="delegation-comment-overlay">
-            <button
-              type="button"
-              className="delegation-comment-backdrop"
-              aria-label="关闭批注"
-              onClick={() => closeComments()}
-            />
-            <aside
-              id="delegation-comments-panel"
-              className="delegation-comments"
-              aria-label="随文批注"
-            >
-              <div className="delegation-comments-header">
-                <div>
-                  <small>Review notes</small>
-                  <h3>
-                    随文批注 <span>{currentComments.length}</span>
-                  </h3>
-                </div>
-                <button type="button" aria-label="收起批注" onClick={() => closeComments()}>
-                  <X size={17} aria-hidden="true" />
-                </button>
-              </div>
-              <p className="delegation-comment-caption">
-                {unresolved > 0 ? "待处理 " + unresolved + " 条，请逐条核对。" : "没有待处理批注。"}{" "}
-                已解决 {currentComments.filter((c) => c.status === "resolved").length}，已放弃{" "}
-                {comments.filter((c) => c.stage === stage && c.status === "abandoned").length}。
-              </p>
-              {suggestedComments.length > 0 &&
-              !streaming &&
-              !preparingRevision &&
-              !candidate &&
-              !historical ? (
-                <div className="delegation-comment-batch">
-                  <span>只确认已勾选且已有处理建议的批注</span>
-                  <button
-                    type="button"
-                    disabled={selectedSuggestedCommentIds.length === 0}
-                    onClick={confirmSelectedComments}
-                  >
-                    <CheckCircle2 size={13} aria-hidden="true" />
-                    确认选中（{selectedSuggestedCommentIds.length}）
-                  </button>
-                </div>
-              ) : null}
-              <div
-                className="delegation-comment-list"
-                role="region"
-                aria-label="批注列表"
-                tabIndex={0}
-              >
-                {currentComments.length ? (
-                  currentComments.map((comment) => (
-                    <article
-                      key={comment.id}
-                      id={"delegation-comment-" + comment.id}
-                      className="delegation-comment-item"
-                      data-selected={activeCommentId === comment.id}
-                    >
-                      <span className="delegation-comment-status">
-                        {statusLabels[comment.status]}
-                      </span>
-                      {comment.anchor &&
-                      (comment.anchor.status === "active" ||
-                        comment.anchor.version.revision !== record.revision) ? (
-                        <button
-                          type="button"
-                          className="delegation-comment-source"
-                          onClick={() => jumpToCommentSource(comment.id)}
-                        >
-                          <blockquote>{comment.excerpt}</blockquote>
-                          <span>
-                            {candidate || comment.anchor.version.revision !== record.revision
-                              ? "查看来源版本 r" + comment.anchor.version.revision
-                              : "返回原文"}
-                          </span>
-                        </button>
-                      ) : (
-                        <blockquote>
-                          {comment.excerpt}
-                          {comment.anchor?.status === "lost" ? (
-                            <small> · 定位失效，原版本保留</small>
-                          ) : null}
-                        </blockquote>
-                      )}
-                      <p>{comment.text}</p>
-                      {(() => {
-                        const reason =
-                          candidate?.commentResponses.find(
-                            (response) => response.commentId === comment.id,
-                          )?.reason ?? comment.suggestedReason;
-                        return reason ? (
-                          <p className="delegation-comment-proposal">
-                            <span>处理建议：</span>
-                            {reason}
-                          </p>
-                        ) : null;
-                      })()}
-                      {comment.status === "suggested" &&
-                      !streaming &&
-                      !preparingRevision &&
-                      !candidate &&
-                      !historical ? (
-                        <>
-                          <label className="delegation-comment-select">
-                            <input
-                              type="checkbox"
-                              aria-label={`选择批注 ${comment.id} 进行批量确认`}
-                              checked={selectedSuggestedCommentIds.includes(comment.id)}
-                              onChange={(event) =>
-                                toggleSuggestedCommentSelection(
-                                  comment.id,
-                                  event.currentTarget.checked,
-                                )
-                              }
-                            />
-                            <span>纳入批量确认</span>
-                          </label>
-                          <div className="delegation-comment-actions">
-                            <button
-                              type="button"
-                              onClick={() => updateComment(comment.id, "resolved")}
-                            >
-                              <Check size={13} aria-hidden="true" /> 确认解决
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateComment(comment.id, "abandoned")}
-                            >
-                              放弃
-                            </button>
-                          </div>
-                        </>
-                      ) : comment.status === "open" &&
-                        !streaming &&
-                        !preparingRevision &&
-                        !candidate &&
-                        !historical ? (
-                        <button
-                          type="button"
-                          className="delegation-comment-abandon"
-                          onClick={() => updateComment(comment.id, "abandoned")}
-                        >
-                          放弃此批注
-                        </button>
-                      ) : null}
-                    </article>
-                  ))
-                ) : (
-                  <div className="delegation-comment-empty">
-                    <p>当前没有需要查看的批注。请先框选正文；也可以明确选择批注整个阶段。</p>
-                    {!historical && !candidate && !streaming && !preparingRevision ? (
-                      <button
-                        type="button"
-                        className="delegation-comment-demo"
-                        onClick={loadDemoComments}
-                      >
-                        载入三条演示批注
-                      </button>
-                    ) : null}
-                  </div>
-                )}
-              </div>
-              {!streaming && !preparingRevision && !candidate && !historical ? (
-                pendingAnchor || wholeStageComment ? (
-                  <div className="delegation-comment-compose">
-                    <label htmlFor="delegation-comment-input">
-                      {pendingAnchor ? "批注所选文字" : "批注整个阶段"}
-                    </label>
-                    {pendingAnchor ? <blockquote>{pendingAnchor.excerpt}</blockquote> : null}
-                    <button
-                      type="button"
-                      className="delegation-comment-clear-selection"
-                      onClick={() => {
-                        if (pending) compose(pendingAnchor ? commentText : "", null);
-                        setWholeStageComment(!wholeStageComment);
-                        setPendingAnchor(null);
-                        setSelectionPosition(null);
-                      }}
-                    >
-                      {pendingAnchor
-                        ? "改为批注整个阶段"
-                        : pending
-                          ? "放弃批注草稿"
-                          : "取消全文批注"}
-                    </button>
-                    <textarea
-                      id="delegation-comment-input"
-                      value={commentText}
-                      onChange={(event) => compose(event.target.value)}
-                      placeholder="例如：只关注有用户或商业证据的变化…"
-                      rows={3}
-                    />
-                    {pending && <p>尚未添加。请先添加或放弃这条批注，再修订或验收。</p>}
-                    {pending?.anchor && (
-                      <button
-                        type="button"
-                        className="delegation-comment-clear-selection"
-                        onClick={() => {
-                          compose("");
-                          setPendingAnchor(null);
-                          setWholeStageComment(false);
-                        }}
-                      >
-                        放弃批注草稿
-                      </button>
-                    )}
-                    <button type="button" disabled={!commentText.trim()} onClick={addComment}>
-                      <Plus size={14} aria-hidden="true" /> 添加批注
-                    </button>
-                  </div>
-                ) : (
-                  <div className="delegation-comment-compose delegation-comment-compose-empty">
-                    <p>先选中正文中的文字，才能添加随文批注。</p>
-                    <button
-                      type="button"
-                      className="delegation-comment-stage-target"
-                      onClick={() => {
-                        setWholeStageComment(true);
-                      }}
-                    >
-                      批注整个阶段
-                    </button>
-                  </div>
-                )
-              ) : null}
-            </aside>
-          </div>
-        ) : null}
+        {commentsOpen && <DelegationCommentPanel notes={notes} />}
       </div>
       <p className="delegation-bottom-note">
         <CornerUpLeft size={13} aria-hidden="true" />
@@ -1791,7 +1084,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
         title="批注来源版本"
         width={640}
         footer={null}
-        onClose={() => setSourceCommentId(null)}
+        onClose={closeSource}
       >
         <div className="delegation-diff-source" aria-label="批注来源正文">
           <p>
@@ -1827,8 +1120,13 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
           cancelText="继续审阅"
           confirmText="放弃并重新交代"
           onCancel={() => setRestartRequested(false)}
-          onConfirm={returnToIntent}
+          onConfirm={restart}
         />
+        {clearFailed && (
+          <p role="alert">
+            <span>会话保存失败</span>，未能清除原稿，请重试。
+          </p>
+        )}
       </ModalShell>
       <ModalShell
         open={pendingScenario !== null}

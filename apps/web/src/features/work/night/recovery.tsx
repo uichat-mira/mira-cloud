@@ -5,6 +5,7 @@ import {
   beginCheck,
   deadlineOf,
   failCheck,
+  isOpen,
   nextCheck,
   receiveCancellation,
   retryDelivery,
@@ -13,11 +14,12 @@ import {
   timeLabel,
   type Session,
 } from "../overnight-model";
+import { checkSummary } from "./coverage";
 
 type Props = { session: Session; update: (next: Session) => void };
 
 export function RecoveryControls({ session: s, update, close }: Props & { close: () => void }) {
-  if (s.status !== "active" && s.status !== "paused") return null;
+  if (!isOpen(s)) return null;
   const next = nextCheck(s);
   const due = deadlineOf(s.plan);
   function jump(next: Session) {
@@ -95,10 +97,7 @@ export function Closing({ session: s, update }: Props) {
       </section>
     );
   }
-  const skipped = s.checks.filter((c) => c.kind === "skipped").length;
-  const failures = s.checks.filter((c) => c.kind === "failed").length;
-  const gaps = s.checks.filter((c) => c.kind === "gap").length;
-  const finding = s.checks.find((c) => c.kind === "important");
+  const { checked, skipped, failed, gaps, findings } = checkSummary(s.checks);
   return (
     <section className="overnight-finding">
       <h1>委托已提前结束。</h1>
@@ -111,10 +110,10 @@ export function Closing({ session: s, update }: Props) {
         <section className="overnight-coverage" aria-label="结案摘要">
           <h2>结案摘要</h2>
           <p>
-            截至 {timeLabel(s.now)}，检查 {s.checks.length - skipped} 次，跳过 {skipped} 次。
-            {failures > 0 && failures + " 次检查失败。"}
-            {gaps > 0 && gaps + " 次仅核实部分来源。"}
-            {finding?.title ?? "没有可报告的重点发现。"}
+            截至 {timeLabel(s.now)}，检查 {checked} 次，跳过 {skipped.length} 次。
+            {failed.length > 0 && failed.length + " 次检查失败。"}
+            {gaps.length > 0 && gaps.length + " 次仅核实部分来源。"}
+            {findings[0]?.title ?? "没有可报告的重点发现。"}
             后续时段未覆盖。
           </p>
         </section>

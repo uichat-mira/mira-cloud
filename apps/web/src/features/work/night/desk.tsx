@@ -3,7 +3,7 @@ import "./home.css";
 import "./jobs.css";
 import { CreateWork } from "./create-work";
 import { JobDetail } from "./job-detail";
-import { readJobs, updateJob, type Source } from "./jobs";
+import { loadJobList, updateJob, type Source } from "./jobs";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, BookOpen, ChevronDown, Clock3, House, Layers } from "lucide-react";
@@ -11,7 +11,8 @@ import { MiraBrandLogo } from "../../workspace-shell/mira-brand";
 import { Button } from "../../../components/mira-design/Button";
 import { ModalShell } from "../../../components/mira-design/Modal";
 import ConfirmDialog from "../../../components/mira-design/ConfirmDialog";
-import { nightDraftKey, overnightPath } from "../overnight-plan";
+import { reportSource } from "./coverage";
+import { overnightPath } from "../overnight-plan";
 import { advance, START, start, timeLabel, type Session } from "../overnight-model";
 import type { DelegationDraft } from "../delegation-document";
 import OvernightWork from "../overnight-work";
@@ -48,13 +49,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [record, setRecord] = useState(restore);
-  const [jobs, setJobs] = useState(() => {
-    try {
-      return readJobs();
-    } catch {
-      return null;
-    }
-  });
+  const [jobs, setJobs] = useState(loadJobList);
   const [source, setSource] = useState<Source>();
   const jobId = params.get("job");
   const job = jobs?.find((item) => item.id === jobId);
@@ -103,12 +98,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
   }
   function review(comment: boolean) {
     if (!record || session) return;
-    try {
-      sessionStorage.setItem(nightDraftKey, JSON.stringify(record.draft));
-    } catch {
-      setError("无法保存草稿，请检查浏览器的存储权限。");
-      return;
-    }
+    if (!record.draft.detailedReview && !persist({ ...record.draft, detailedReview: true })) return;
     navigate(overnightPath + (comment ? "?comment=1" : ""));
   }
   function open() {
@@ -199,7 +189,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
             </div>
             {detail.content}
           </article>
-        ) : jobId ? (
+        ) : jobId && !jobs ? null : jobId ? (
           job ? (
             <JobDetail
               key={job.id}
@@ -231,21 +221,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
           <OvernightWork
             draft={record.draft}
             session={session}
-            onContinue={() => {
-              const finding = session.checks.find((c) => c.kind === "important");
-              const count = session.checks.filter((c) => c.kind !== "skipped").length;
-              create({
-                title: session.plan.subject,
-                version: "v1",
-                excerpt:
-                  "检查 " +
-                  count +
-                  " 次。" +
-                  (finding
-                    ? [finding.title, finding.detail, "来源 · " + finding.source].join(" ")
-                    : "没有已核实的重要变化。"),
-              });
-            }}
+            onContinue={() => create(reportSource(session))}
             update={(run) => persist(record.draft, run)}
             back={() => go("home")}
             reset={reset}
@@ -261,7 +237,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
         ) : (
           <Home
             archive={view === "archive"}
-            jobs={jobs ?? []}
+            jobs={jobs}
             create={() => create()}
             tab={page === "progress" ? "home" : page}
             record={record}
@@ -285,7 +261,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
           source={source}
           close={close}
           created={(id) => {
-            setJobs(readJobs());
+            setJobs(loadJobList());
             close();
             setParams({ job: id });
             setError("");
@@ -297,6 +273,7 @@ export default function NightDesk({ detail }: { detail?: Detail }) {
       )}
       {panel === "demo" && record && (
         <Demo
+          review={() => review(false)}
           update={(next) => {
             if (persist(record.draft, next)) go("progress", true);
           }}

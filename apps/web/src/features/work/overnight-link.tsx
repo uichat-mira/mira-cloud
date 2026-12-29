@@ -1,8 +1,8 @@
 import { Link } from "react-router";
 import { ArrowRight, MoonStar } from "lucide-react";
 import { restore } from "./night/record";
-import { nightDraftKey, overnightPath } from "./overnight-plan";
-import { timeLabel, type Session } from "./overnight-model";
+import { overnightPath } from "./overnight-plan";
+import { awaitingDecision, hasReport, timeLabel, type Session } from "./overnight-model";
 
 function status(run: Session) {
   if (run.cancellation === "requested") return "取消待确认";
@@ -27,15 +27,14 @@ export function overnightSummary() {
       pending: false,
       readable: false,
       href: overnightPath,
-      title: sessionStorage.getItem(nightDraftKey) ? "晨报 · 继续审阅" : "今晚交代，明早九点收报告",
+      title: record.pristine ? "今晚交代，明早九点收报告" : "晨报 · 继续审阅",
     };
   }
-  const pending =
-    run.decision === "pending" && (run.status === "active" || run.status === "paused");
+  const pending = awaitingDecision(run);
   return {
     work: true,
     pending,
-    readable: run.report === "ready" || run.report === "delivered" || !!run.summary,
+    readable: hasReport(run) || !!run.summary,
     href: "/?night=progress",
     title: run.plan.subject + " · " + (pending ? "一份摘要待你决定" : status(run)),
   };

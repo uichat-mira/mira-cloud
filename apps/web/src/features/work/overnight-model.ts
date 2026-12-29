@@ -77,13 +77,45 @@ export function milestones(plan: Plan): number[] {
   return [FIRST + 5, 24 * 60 + 15, 30 * 60 + 10, end - 5, end];
 }
 
+// The first slot always leaves a record (including a pause or failed check).
+// Legacy records may not carry a rule. Later edits only affect future slots.
+function validCheckHistory(session: Session) {
+  const { plan, now, checks, inFlight, ruleVersion = 1 } = session;
+  if (hasReport(session) && checks[0]?.at !== FIRST) return false;
+  const end = deadlineOf(plan);
+  let lastAt = START;
+  let previous: Check["rule"];
+  function validRule(current: Check["rule"]) {
+    if (!current) return true;
+    if (
+      current.version > ruleVersion ||
+      (current.version === ruleVersion && current.frequency !== plan.frequency)
+    )
+      return false;
+    if (
+      previous &&
+      (current.version < previous.version ||
+        (current.version === previous.version && current.frequency !== previous.frequency))
+    )
+      return false;
+    previous = current;
+    return true;
+  }
+  for (const check of checks) {
+    if (check.at <= lastAt || check.at > now || check.at >= end || !validRule(check.rule))
+      return false;
+    lastAt = check.at;
+  }
+  return validRule(inFlight);
+}
+
 export function isSession(value: unknown): value is Session {
   const parsed = sessionSchema.safeParse(value);
   if (!parsed.success) return false;
   const { checks, events, status, report, decision, plan, now } = parsed.data;
   const end = deadlineOf(plan);
   const { cancellation, inFlight, summary, draftVersion, deliveryIssue, deliveredAt } = parsed.data;
-  if (checks.some(({ at }) => at >= end)) return false;
+  if (!validCheckHistory(parsed.data)) return false;
   if (inFlight && (inFlight.at !== now || now >= end || now <= (checks.at(-1)?.at ?? START)))
     return false;
   if (cancellation && (status !== "ended" || report !== "cancelled")) return false;
@@ -98,7 +130,6 @@ export function isSession(value: unknown): value is Session {
       (check) => check.kind === "important" && !(cancellation === "finished" && check.at === now),
     );
   if (hasDraft !== (decision !== "none")) return false;
-  if (checks.some(({ at }, i) => at > now || at <= (checks[i - 1]?.at ?? START))) return false;
   if (events.some(({ at }, i) => at > now || at < (events[i - 1]?.at ?? START))) return false;
   if (deliveryIssue)
     return !deliveredAt && now === end && status === "completed" && report === "ready";
@@ -127,8 +158,16 @@ export function start(plan: Plan): Session {
   };
 }
 
-function isOpen(s: Session) {
+export function isOpen(s: Session) {
   return s.status === "active" || s.status === "paused";
+}
+
+export function hasReport(s: Session) {
+  return s.report === "ready" || s.report === "delivered";
+}
+
+export function awaitingDecision(s: Session) {
+  return isOpen(s) && s.decision === "pending";
 }
 
 // Keep the 22:00 anchor across edits and pauses. A past slot is never replayed.
@@ -365,7 +404,7 @@ const answers: Record<Answer, string> = {
 };
 
 export function decide(s: Session, answer: Answer): Session {
-  if (!isOpen(s) || s.decision !== "pending") return s;
+  if (!awaitingDecision(s)) return s;
   if (s.draftVersion && answer === "returned") return s;
   return {
     ...s,

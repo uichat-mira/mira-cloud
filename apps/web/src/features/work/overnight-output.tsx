@@ -5,7 +5,15 @@ import { Button } from "../../components/mira-design/Button";
 import { ModalShell } from "../../components/mira-design/Modal";
 import { MiraBrandLogo } from "../workspace-shell/mira-brand";
 import { Coast } from "./night/coast";
-import { draftText, deadlineOf, timeLabel, type Check, type Session } from "./overnight-model";
+import { checkSummary, coverageNotes } from "./night/coverage";
+import {
+  draftText,
+  deadlineOf,
+  isOpen,
+  timeLabel,
+  type Check,
+  type Session,
+} from "./overnight-model";
 
 type Answer = "approved" | "returned" | "rejected";
 
@@ -18,14 +26,7 @@ export function OvernightDecision({
 }) {
   const [open, setOpen] = useState(false);
   const finding = session.checks.find((check) => check.kind === "important");
-  if (
-    !finding ||
-    session.decision !== "pending" ||
-    session.status === "completed" ||
-    session.status === "ended"
-  ) {
-    return null;
-  }
+  if (!finding || session.decision !== "pending" || !isOpen(session)) return null;
 
   function decide(answer: Answer) {
     setOpen(false);
@@ -154,15 +155,10 @@ export function OvernightReport({ session }: { session: Session }) {
         : delivered
           ? due + " 已送达 · 仅自己可见"
           : readyAt + " 已生成，等待 " + due + " 送达";
-  const findings = checks.filter((check) => check.kind === "important");
-  const skipped = checks.filter((check) => check.kind === "skipped");
-  const gaps = checks.filter((check) => check.kind === "gap");
-  const checked = checks.length - skipped.length;
-  const failed = checks.filter((c) => c.kind === "failed");
-  const covered = checked - failed.length;
-  const quiet = checks.filter((check) => check.kind === "quiet").length;
+  const summary = checkSummary(checks);
+  const { findings, checked, covered, failed, quiet } = summary;
   const decisionNote =
-    (ended || session.status === "completed") && decision === "pending"
+    !isOpen(session) && decision === "pending"
       ? "摘要申请已失效，未发送。"
       : decisionNotes[decision];
 
@@ -200,21 +196,8 @@ export function OvernightReport({ session }: { session: Session }) {
           共安排 {checks.length} 次，实际检查 {checked} 次。
           {quiet > 0 && <>其中 {quiet} 次没有重要变化。</>}
         </p>
-        {skipped.length > 0 && (
-          <p>
-            暂停期间跳过 {skipped.length} 次（{skipped.map(({ at }) => timeLabel(at)).join("、")}
-            ），没有补查。
-          </p>
-        )}
-        {failed.map(({ at, title }) => (
-          <p key={at}>
-            {timeLabel(at)} · {title}，未补查。
-          </p>
-        ))}
-        {gaps.map(({ at, detail }) => (
-          <p key={at}>
-            {timeLabel(at)} · 部分完成。{detail}
-          </p>
+        {coverageNotes(summary).map((note) => (
+          <p key={note}>{note}</p>
         ))}
         {decisionNote && <p>{decisionNote}</p>}
         <footer className="overnight-byline">

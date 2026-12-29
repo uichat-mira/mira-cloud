@@ -3,6 +3,7 @@ import type { DelegationDraft } from "../delegation-document";
 import { OvernightAgreement } from "../overnight-agreement";
 import { draftText, timeLabel, type Session, type Check } from "../overnight-model";
 import { cadence } from "../overnight-plan";
+import { checkSummary } from "./coverage";
 import "./history.css";
 
 function Origin({ draft }: { draft: DelegationDraft }) {
@@ -74,8 +75,8 @@ function Checks({ checks }: { checks: Check[] }) {
 
 export function Timeline({ session, draft }: { session: Session; draft: DelegationDraft }) {
   const { checks } = session;
-  const finding = checks.find((c) => c.kind === "important");
-  const skipped = checks.filter((c) => c.kind === "skipped").length;
+  const { checked, skipped, findings } = checkSummary(checks);
+  const finding = findings[0];
   return (
     <div className="night-history">
       <details>
@@ -85,8 +86,8 @@ export function Timeline({ session, draft }: { session: Session; draft: Delegati
             委托经过
             {checks.length > 0 && (
               <small className="night-hint">
-                逐次检查 · 执行 {checks.length - skipped} 次
-                {skipped > 0 ? "，跳过 " + skipped + " 次" : ""}
+                逐次检查 · 执行 {checked} 次
+                {skipped.length > 0 ? "，跳过 " + skipped.length + " 次" : ""}
               </small>
             )}
           </div>

@@ -85,6 +85,7 @@ it("retries delivery without a second run, then delegates a frozen excerpt indep
   const original = sessionStorage.getItem(nightRunKey);
   click("基于晨报再交代");
   expect(screen.getByRole("dialog")).toHaveTextContent("AI 行业晨报 · v1");
+  expect(screen.getByRole("dialog")).toHaveTextContent("06:00 · 部分完成");
   fill("你想让我做什么？", "接着核对这份资料");
   click("每周");
   click("核对安排");
@@ -172,4 +173,36 @@ it("keeps the same navigation across a result, its version and its source work",
     }),
   );
   expect(screen.getByRole("heading", { name: "我的成果" })).toBeInTheDocument();
+});
+
+it("keeps the first stage in detailed review when returning from the desk", async () => {
+  await open();
+  click("看看安排");
+  click("逐阶段审阅与修订");
+  await screen.findByRole("article", { name: "需求审阅画布" });
+  cleanup();
+  await open();
+  expect(screen.queryByRole("button", { name: "看看安排" })).toBeNull();
+  click("继续审阅");
+  await screen.findByRole("article", { name: "需求审阅画布" });
+});
+
+it("does not invite a second submission after a successful write but failed refresh", async () => {
+  await open();
+  click("交代新工作");
+  fill("你想让我做什么？", "核对资料");
+  click("核对安排");
+  const get = Storage.prototype.getItem;
+  const failure = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (
+    this: Storage,
+    key,
+  ) {
+    const value = get.call(this, key);
+    if (value?.includes("核对资料")) throw Error("unavailable");
+    return value;
+  });
+  click("确认并交代");
+  expect(screen.queryByRole("button", { name: "确认并交代" })).toBeNull();
+  failure.mockRestore();
+  expect(readJobs()).toHaveLength(1);
 });
