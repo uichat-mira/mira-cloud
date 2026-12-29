@@ -22,6 +22,7 @@ export function canReviewTogether(draft: DelegationDraft) {
     draft.scenarioId === "overnight" &&
     !draft.acceptedCount &&
     draft.editingHistorical === null &&
+    !draft.pendingComment &&
     !draft.comments.length &&
     ([0, 1, 2] as const).every((i) => {
       const stage = draft.stages[i];
@@ -35,7 +36,30 @@ export function canReviewTogether(draft: DelegationDraft) {
   );
 }
 
-export function acceptTogether(draft: DelegationDraft) {
+export function needsFocus(draft: DelegationDraft) {
+  return draft.intent !== exampleIntent && draft.stages[0].config["focusChosen"] !== true;
+}
+
+// Track the user's explicit choice even when it matches the template's default.
+export function selectFocus(
+  draft: DelegationDraft,
+  topic: "makers" | "products" | "opensource",
+): DelegationDraft {
+  const updated = changeDocumentConfig(
+    changeDocumentConfig(draft, 0, "makers", topic === "makers"),
+    0,
+    "opensource",
+    topic === "opensource",
+  );
+  const [goal, schedule, delivery] = updated.stages;
+  return {
+    ...updated,
+    stages: [{ ...goal, config: { ...goal.config, focusChosen: true } }, schedule, delivery],
+  };
+}
+
+export function acceptTogether(draft: DelegationDraft, verified = false) {
+  if (needsFocus(draft) || (draft.intent !== exampleIntent && !verified)) return null;
   if (!canReviewTogether(draft)) return null;
   let next = draft;
   for (const stage of [0, 1, 2] as const) next = acceptDocumentStage(next, stage);

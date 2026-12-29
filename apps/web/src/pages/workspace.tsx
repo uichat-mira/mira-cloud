@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { useLocation, useSearchParams } from "react-router";
-import { WorkspaceShell } from "../features/work/workspace-view";
+import { DeskDetail, WorkspaceShell } from "../features/work/workspace-view";
 
 export { WorkspaceShell };
 const NightDesk = lazy(() => import("../features/work/night/desk"));
@@ -10,10 +10,21 @@ const NightDesk = lazy(() => import("../features/work/night/desk"));
 export function PrototypeApp() {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
-  if (pathname !== "/" || params.has("scenario")) return <WorkspaceShell />;
+  const detail = params.get("desk") === "1" && /^\/(tasks|artifacts)\/[^/]+$/.test(pathname);
+  if ((pathname !== "/" && !detail) || params.has("scenario")) return <WorkspaceShell />;
   return (
     <Suspense fallback={<p role="status">正在打开工作台…</p>}>
-      <NightDesk />
+      {detail ? (
+        <NightDesk
+          key={pathname + params.get("view")}
+          detail={{
+            tab: pathname.startsWith("/tasks/") ? "work" : "library",
+            content: <DeskDetail />,
+          }}
+        />
+      ) : (
+        <NightDesk />
+      )}
     </Suspense>
   );
 }

@@ -18,13 +18,23 @@ const planSchema = z.object({
   makers: z.boolean(),
 });
 
-const minute = z.number().int().min(START).max(LATEST);
+const RETRY_DELAY = 15;
+const minute = z
+  .number()
+  .int()
+  .min(START)
+  .max(LATEST + RETRY_DELAY);
+const rule = z.object({
+  version: z.number().int().positive(),
+  frequency: z.literal(FREQUENCIES),
+});
 const checkSchema = z.object({
   at: minute
     .min(FIRST)
     .max(LATEST - 60)
     .multipleOf(60),
-  kind: z.enum(["quiet", "important", "gap", "skipped"]),
+  rule: rule.optional(),
+  kind: z.enum(["quiet", "important", "gap", "skipped", "failed"]),
   title: z.string(),
   source: z.string(),
   detail: z.string(),
@@ -34,12 +44,21 @@ const checkSchema = z.object({
 
 const sessionSchema = z.object({
   bookmarked: z.boolean().optional(),
+  ruleVersion: rule.shape.version.optional(),
+  inFlight: rule.extend({ at: checkSchema.shape.at }).optional(),
+  cancellation: z.enum(["requested", "cancelled", "finished"]).optional(),
+  summary: z.literal(true).optional(),
+  draftVersion: z.literal(2).optional(),
+  deliveryIssue: z.literal("failed").optional(),
+  deliveredAt: minute.optional(),
   plan: planSchema,
   now: minute,
   status: z.enum(["active", "paused", "ended", "completed"]),
   checks: z.array(checkSchema).max((LATEST - FIRST) / 60),
   decision: z.enum(["none", "pending", "approved", "rejected", "returned"]),
-  events: z.array(z.object({ at: minute, text: z.string() })).min(1),
+  events: z
+    .array(z.object({ at: minute, text: z.string(), draft: z.literal([1, 2]).optional() }))
+    .min(1),
   report: z.enum(["waiting", "ready", "delivered", "cancelled"]),
 });
 
@@ -63,12 +82,29 @@ export function isSession(value: unknown): value is Session {
   if (!parsed.success) return false;
   const { checks, events, status, report, decision, plan, now } = parsed.data;
   const end = deadlineOf(plan);
-  if (now > end || checks.some(({ at }) => at >= end)) return false;
-  const hasDraft = plan.allowDraft && checks.some((check) => check.kind === "important");
+  const { cancellation, inFlight, summary, draftVersion, deliveryIssue, deliveredAt } = parsed.data;
+  if (checks.some(({ at }) => at >= end)) return false;
+  if (inFlight && (inFlight.at !== now || now >= end || now <= (checks.at(-1)?.at ?? START)))
+    return false;
+  if (cancellation && (status !== "ended" || report !== "cancelled")) return false;
+  if (status === "ended" && Boolean(inFlight) !== (cancellation === "requested")) return false;
+  if (cancellation === "finished" && checks.at(-1)?.at !== now) return false;
+  if (summary && (status !== "ended" || report !== "cancelled" || cancellation === "requested"))
+    return false;
+  if (draftVersion && (decision === "none" || decision === "returned")) return false;
+  const hasDraft =
+    plan.allowDraft &&
+    checks.some(
+      (check) => check.kind === "important" && !(cancellation === "finished" && check.at === now),
+    );
   if (hasDraft !== (decision !== "none")) return false;
   if (checks.some(({ at }, i) => at > now || at <= (checks[i - 1]?.at ?? START))) return false;
   if (events.some(({ at }, i) => at > now || at < (events[i - 1]?.at ?? START))) return false;
-  if (now === end) return status === "completed" && report === "delivered";
+  if (deliveryIssue)
+    return !deliveredAt && now === end && status === "completed" && report === "ready";
+  if (deliveredAt && (deliveredAt !== end + RETRY_DELAY || now !== deliveredAt)) return false;
+  if (now >= end)
+    return now === (deliveredAt ?? end) && status === "completed" && report === "delivered";
   if (status === "completed") return false;
   if (now >= end - 5) return report === "ready";
   return report === (status === "ended" ? "cancelled" : "waiting");
@@ -165,29 +201,72 @@ function sample(s: Session, at: number): Check {
   };
 }
 
+function currentRule(s: Session) {
+  return { version: s.ruleVersion ?? 1, frequency: s.plan.frequency };
+}
+
+// The fixture can stop between starting a check and receiving its result.
+export function beginCheck(s: Session): Session {
+  const at = nextCheck(s);
+  if (at === null || s.inFlight) return s;
+  return record({ ...s, now: at, inFlight: { at, ...currentRule(s) } }, "本期检查已开始，等待结果");
+}
+
+function completeCheck(s: Session, check: Check) {
+  s.checks.push(check);
+  if (check.kind === "important") {
+    const { at } = check;
+    s.events.push({ at, text: check.title });
+    if (s.plan.allowDraft) {
+      s.decision = "pending";
+      s.events.push({ at, text: "给小林的摘要等你确认，检查继续", draft: 1 });
+    }
+  }
+}
+
+export function failCheck(s: Session): Session {
+  if (!s.inFlight || !isOpen(s)) return s;
+  const { at, version, frequency } = s.inFlight;
+  const failure: Check = {
+    at,
+    rule: { version, frequency },
+    kind: "failed",
+    title: "检查失败，来源连接超时",
+    source: "本期来源均未核实",
+    detail: "该时段未覆盖，不自动补查。后续计划不变。",
+  };
+  const result = { ...s, checks: [...s.checks, failure] };
+  delete result.inFlight;
+  return result;
+}
+
+function finishRunning(
+  s: Session,
+  { at, frequency, version }: NonNullable<Session["inFlight"]>,
+): Check {
+  return { ...sample({ ...s, status: "active" }, at), rule: { frequency, version } };
+}
+
 export function advance(
   s: Session,
   to = milestones(s.plan).find((at) => at > s.now) ?? deadlineOf(s.plan),
+  issue?: Session["deliveryIssue"],
 ): Session {
   if (!isOpen(s) || !Number.isSafeInteger(to) || to <= s.now) return s;
   const end = deadlineOf(s.plan);
   const ready = end - 5;
   const now = Math.min(to, end);
   const result: Session = { ...s, now, checks: [...s.checks], events: [...s.events] };
+  if (s.inFlight) {
+    completeCheck(result, finishRunning(s, s.inFlight));
+    delete result.inFlight;
+  }
   for (
     let at = nextSlot(s.now, s.plan.frequency);
     at <= now && at < end;
     at += s.plan.frequency * 60
   ) {
-    const check = sample(s, at);
-    result.checks.push(check);
-    if (check.kind === "important") {
-      result.events.push({ at, text: check.title });
-      if (s.plan.allowDraft) {
-        result.decision = "pending";
-        result.events.push({ at, text: "给小林的摘要等你确认，检查继续" });
-      }
-    }
+    completeCheck(result, { ...sample(s, at), rule: currentRule(s) });
   }
   // The deadline belongs to the accepted work, independently of periodic checks.
   if (s.now < ready && now >= ready) {
@@ -196,6 +275,10 @@ export function advance(
   }
   if (now === end) {
     result.status = "completed";
+    if (issue === "failed") {
+      result.deliveryIssue = issue;
+      return record(result, "托管到期，工作台送达失败，报告已保留");
+    }
     result.report = "delivered";
     result.events.push({ at: end, text: "晨报已送达本页，托管到期结束" });
   }
@@ -221,6 +304,14 @@ export function resume(s: Session): Session {
 
 export function finish(s: Session): Session {
   if (!isOpen(s)) return s;
+  if (s.inFlight) {
+    return {
+      ...record(s, "已停止后续检查和交付，正在申请取消本期检查"),
+      status: "ended",
+      report: "cancelled",
+      cancellation: "requested",
+    };
+  }
   return {
     ...record(s, "已提前结束，无在途检查，保留已有记录"),
     status: "ended",
@@ -228,10 +319,41 @@ export function finish(s: Session): Session {
   };
 }
 
+export function receiveCancellation(s: Session, outcome: "finished" | "cancelled"): Session {
+  if (s.cancellation !== "requested" || !s.inFlight) return s;
+  const result: Session = { ...s, cancellation: outcome, checks: [...s.checks] };
+  delete result.inFlight;
+  if (outcome === "cancelled") return record(result, "本期检查已取消，未产生新结果");
+  const check = finishRunning(s, s.inFlight);
+  result.checks.push(check);
+  return record(result, "取消未赶上，本期检查已完成，结果已保留");
+}
+
+export function summarize(s: Session): Session {
+  if (
+    s.status !== "ended" ||
+    s.report !== "cancelled" ||
+    s.summary ||
+    s.cancellation === "requested"
+  )
+    return s;
+  return { ...record(s, "已按需生成结案摘要"), summary: true };
+}
+
+export function retryDelivery(s: Session): Session {
+  if (!s.deliveryIssue) return s;
+  const deliveredAt = s.now + RETRY_DELAY;
+  const result: Session = { ...s, now: deliveredAt, deliveredAt, report: "delivered" };
+  delete result.deliveryIssue;
+  return record(result, "已补交原报告，未重新检查");
+}
+
 export function changeFrequency(s: Session, frequency: Plan["frequency"]): Session {
   if (!isOpen(s) || frequency === s.plan.frequency) return s;
+  const ruleVersion = (s.ruleVersion ?? 1) + 1;
   return {
-    ...record(s, `后续每 ${frequency} 小时检查一次，不补查`),
+    ...record(s, `规则 v${ruleVersion} · 后续每 ${frequency} 小时检查一次，不补查`),
+    ruleVersion,
     plan: { ...s.plan, frequency },
   };
 }
@@ -244,5 +366,24 @@ const answers: Record<Answer, string> = {
 
 export function decide(s: Session, answer: Answer): Session {
   if (!isOpen(s) || s.decision !== "pending") return s;
-  return { ...record(s, answers[answer]), decision: answer };
+  if (s.draftVersion && answer === "returned") return s;
+  return {
+    ...s,
+    decision: answer,
+    events: [...s.events, { at: s.now, text: answers[answer], draft: s.draftVersion ?? 1 }],
+  };
+}
+
+export function reviseDraft(s: Session): Session {
+  if (!isOpen(s) || s.decision !== "returned") return s;
+  return {
+    ...s,
+    draftVersion: 2,
+    decision: "pending",
+    events: [...s.events, { at: s.now, text: "摘要 v2 已精简，重新申请授权", draft: 2 }],
+  };
+}
+
+export function draftText(finding: Check, version: 1 | 2 = 1): string {
+  return version === 2 ? finding.title : finding.title + " " + finding.detail;
 }

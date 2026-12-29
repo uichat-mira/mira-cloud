@@ -307,3 +307,16 @@
     padding-inline: 0.875rem;
   }
 }
+.brief-verify {
+  display: flex;
+  gap: 10px;
+  cursor: pointer;
+  align-items: baseline;
+  line-height: 1.65;
+}
+.brief-verify input {
+  flex: none;
+  accent-color: rgb(var(--mira-color-primary));
+  width: 16px;
+  height: 16px;
+}

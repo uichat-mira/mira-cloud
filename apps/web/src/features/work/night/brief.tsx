@@ -14,7 +14,7 @@ import { ModalShell } from "../../../components/mira-design/Modal";
 import { changeDocumentConfig, type DelegationDraft } from "../delegation-document";
 import { DEADLINES, FREQUENCIES, timeLabel, deadlineOf } from "../overnight-model";
 import { cadence, coverage, nightPlan } from "../overnight-plan";
-import { exampleIntent } from "./record";
+import { exampleIntent, needsFocus, selectFocus } from "./record";
 import "./brief.css";
 
 type DraftProps = { draft: DelegationDraft; adjust: () => void };
@@ -34,7 +34,7 @@ export function PlanSettings({
   const cadenceConfig = next.stages[1].config;
   const plan = nightPlan(next);
   const stats = plan && coverage(plan.frequency, deadlineOf(plan));
-  const topic = goal["opensource"] ? 2 : goal["makers"] ? 0 : 1;
+  const topic = needsFocus(next) ? -1 : goal["opensource"] ? 2 : goal["makers"] ? 0 : 1;
   return (
     <ModalShell
       open
@@ -47,7 +47,7 @@ export function PlanSettings({
           <Button variant="outline" onClick={close}>
             取消
           </Button>
-          <Button variant="primary" disabled={!plan} onClick={() => save(next)}>
+          <Button variant="primary" disabled={!plan || needsFocus(next)} onClick={() => save(next)}>
             确认安排
           </Button>
         </>
@@ -61,14 +61,7 @@ export function PlanSettings({
               key={t}
               aria-pressed={topic === i}
               onClick={() =>
-                setNext(
-                  changeDocumentConfig(
-                    changeDocumentConfig(next, 0, "makers", i === 0),
-                    0,
-                    "opensource",
-                    i === 2,
-                  ),
-                )
+                setNext(selectFocus(next, i === 0 ? "makers" : i === 2 ? "opensource" : "products"))
               }
             >
               {t}
@@ -130,11 +123,24 @@ export function Brief({
   accept,
   review,
   back,
-}: DraftProps & { accept: () => void; review: (comment: boolean) => void; back: () => void }) {
+}: DraftProps & {
+  accept: (verified: boolean) => void;
+  review: (comment: boolean) => void;
+  back: () => void;
+}) {
+  const [verifiedDraft, setVerifiedDraft] = useState<DelegationDraft>();
+  const verified = verifiedDraft === draft;
+  const custom = draft.intent !== exampleIntent;
   const plan = nightPlan(draft);
   const due = plan ? timeLabel(deadlineOf(plan)) : "待确认";
   const stats = plan && coverage(plan.frequency, deadlineOf(plan));
-  const topic = plan?.opensource ? "开源工具" : plan?.makers ? "独立开发者" : "AI 产品";
+  const topic = needsFocus(draft)
+    ? "请选择关注重点"
+    : plan?.opensource
+      ? "开源工具"
+      : plan?.makers
+        ? "独立开发者"
+        : "AI 产品";
   const changed =
     plan &&
     (plan.frequency !== 1 || !plan.makers || plan.opensource || plan.allowDraft || due !== "09:00");
@@ -189,11 +195,12 @@ export function Brief({
             <div className="brief-limits">
               <ShieldCheck size={17} />
               <div>
-                只读公开资料，报告只交给你。{plan.allowDraft && "另拟一条摘要，单次授权前不外发。"}
+                只读公开资料，报告只交给你。
+                {plan.allowDraft ? "另拟一条摘要，单次授权前不外发。" : "不外发。"}本次演示免费。
                 <small>上海时间。末次为建议时刻，确认后按此执行。</small>
               </div>
             </div>
-            {changed && (
+            {changed && !custom && (
               <p className="night-notice">安排已调整，请核对上方范围、节奏和交付时间。</p>
             )}
           </>
@@ -202,11 +209,21 @@ export function Brief({
             还有约定没说清，请在「调整安排」里确认检查节奏和交付时间。
           </p>
         )}
-        {draft.intent !== exampleIntent && (
-          <p className="night-notice">
-            这是固定晨报演示。请对照原话核实上方约定，未列出的要求不会执行。
-          </p>
-        )}
+        {custom &&
+          (needsFocus(draft) ? (
+            <p className="night-notice" role="status">
+              原话已修改。请在「调整安排」中选择关注重点，核对时间。原型不会自动理解所有要求。
+            </p>
+          ) : (
+            <label className="night-notice brief-verify">
+              <input
+                type="checkbox"
+                checked={verified}
+                onChange={(e) => setVerifiedDraft(e.currentTarget.checked ? draft : undefined)}
+              />
+              我已核对原话，以这里的范围、时间和权限为准。未列出的要求不会执行。
+            </label>
+          ))}
         <button className="desk-tool" onClick={() => review(false)}>
           逐阶段审阅与修订 <ArrowRight />
         </button>
@@ -216,7 +233,12 @@ export function Brief({
           <SlidersHorizontal size={17} />
           调整安排
         </Button>
-        <Button variant="primary" size="lg" disabled={!plan} onClick={accept}>
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={!plan || needsFocus(draft) || (custom && !verified)}
+          onClick={() => accept(verified)}
+        >
           交给 Mira <ArrowRight size={16} />
         </Button>
       </div>

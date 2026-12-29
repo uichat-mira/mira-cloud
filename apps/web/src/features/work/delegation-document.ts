@@ -57,6 +57,14 @@ const draftSchema = z.object({
   acceptedCount: z.number().int().min(0).max(3),
   editingHistorical: z.union([z.literal(0), z.literal(1), z.literal(2)]).nullable(),
   comments: z.array(commentSchema),
+  pendingComment: z
+    .object({
+      stage: commentSchema.shape.stage,
+      text: z.string(),
+      anchor: commentAnchorSchema.extend({ id: z.string(), excerpt: z.string() }).nullable(),
+    })
+    .optional(),
+  jobId: z.string().min(1).optional(),
   historicalCommentBackup: z.array(commentSchema).nullable().optional(),
 });
 
@@ -313,6 +321,7 @@ export function acceptDocumentStage(
 ): DelegationDraft {
   // Acceptance is a domain invariant; a caller must not bypass the UI guard.
   if (
+    draft.pendingComment ||
     stage !== draft.acceptedCount ||
     draft.editingHistorical !== null ||
     draft.comments.some(
@@ -398,7 +407,7 @@ export function cancelHistoricalEdit(draft: DelegationDraft): DelegationDraft {
 
 export function submitHistoricalRevision(draft: DelegationDraft): DelegationDraft {
   const stage = draft.editingHistorical;
-  if (stage === null || !isAgreementConsistent(draft, stage)) return draft;
+  if (draft.pendingComment || stage === null || !isAgreementConsistent(draft, stage)) return draft;
   const stages = [...draft.stages] as DelegationDraft["stages"];
   for (let i = stage; i < stages.length; i++) {
     const idx = i as DelegationStage;

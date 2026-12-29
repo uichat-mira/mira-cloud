@@ -5,7 +5,7 @@ import { Button } from "../../components/mira-design/Button";
 import { ModalShell } from "../../components/mira-design/Modal";
 import { MiraBrandLogo } from "../workspace-shell/mira-brand";
 import { Coast } from "./night/coast";
-import { deadlineOf, timeLabel, type Check, type Session } from "./overnight-model";
+import { draftText, deadlineOf, timeLabel, type Check, type Session } from "./overnight-model";
 
 type Answer = "approved" | "returned" | "rejected";
 
@@ -51,7 +51,7 @@ export function OvernightDecision({
             <Button variant="ghost" onClick={() => decide("rejected")}>
               不发送
             </Button>
-            <Button onClick={() => decide("returned")}>退回修改</Button>
+            {!session.draftVersion && <Button onClick={() => decide("returned")}>退回修改</Button>}
             <Button variant="primary" onClick={() => decide("approved")}>
               允许一次
             </Button>
@@ -59,17 +59,15 @@ export function OvernightDecision({
         }
       >
         <div className="overnight-draft">
-          <p>小林（虚构合作者） · 私信草稿 v1</p>
-          <blockquote>
-            {finding.title} {finding.detail}
-          </blockquote>
+          <p>小林（虚构合作者） · 私信草稿 v{session.draftVersion ?? 1}</p>
+          <blockquote>{draftText(finding, session.draftVersion)}</blockquote>
           <small>
             {timeLabel(finding.at)} · {finding.source}（模拟）
           </small>
           <p>授权只对这版摘要有效，限发给小林一次，不附带完整报告。改稿后需要重新确认。</p>
           <p>
-            退回或拒绝都不会发送。早上 {timeLabel(deadlineOf(session.plan))}{" "}
-            到期或提前结束时，申请自动失效。
+            {session.draftVersion ? "已精简为一句话，上一版未发送。" : "退回或拒绝都不会发送。"}早上{" "}
+            {timeLabel(deadlineOf(session.plan))} 到期或提前结束时，申请自动失效。
           </p>
           <strong>本地演示，只记录选择，不会实际发出私信。</strong>
         </div>
@@ -146,16 +144,25 @@ export function OvernightReport({ session }: { session: Session }) {
   const due = timeLabel(deadline);
   const receipt = ended
     ? "已提前结束 · 保留已生成的报告，未送达"
-    : delivered
-      ? due + " 已送达 · 仅自己可见"
-      : readyAt + " 已生成，等待 " + due + " 送达";
+    : session.deliveryIssue
+      ? due + " 送达失败 · 原稿可读"
+      : session.deliveredAt
+        ? timeLabel(session.deliveredAt) +
+          " 已补交 · 比约定晚 " +
+          (session.deliveredAt - deadline) +
+          " 分钟"
+        : delivered
+          ? due + " 已送达 · 仅自己可见"
+          : readyAt + " 已生成，等待 " + due + " 送达";
   const findings = checks.filter((check) => check.kind === "important");
   const skipped = checks.filter((check) => check.kind === "skipped");
   const gaps = checks.filter((check) => check.kind === "gap");
   const checked = checks.length - skipped.length;
+  const failed = checks.filter((c) => c.kind === "failed");
+  const covered = checked - failed.length;
   const quiet = checks.filter((check) => check.kind === "quiet").length;
   const decisionNote =
-    (ended || delivered) && decision === "pending"
+    (ended || session.status === "completed") && decision === "pending"
       ? "摘要申请已失效，未发送。"
       : decisionNotes[decision];
 
@@ -177,11 +184,13 @@ export function OvernightReport({ session }: { session: Session }) {
       ) : (
         <section className="overnight-finding">
           <div className="overnight-kicker">昨晚的情况</div>
-          <h2>{checked ? "已核实的资料里没有重要变化。" : "这一晚没有可核实的记录。"}</h2>
+          <h2>{covered ? "已核实的资料里没有重要变化。" : "这一晚没有可核实的记录。"}</h2>
           <p>
-            {checked
+            {covered
               ? "没有覆盖到的时段，仍可能有新动态。"
-              : "检查一直处于暂停状态，我无法判断期间发生了哪些变化。"}
+              : failed.length
+                ? "来源未能核实，我无法判断期间发生了哪些变化。"
+                : "检查一直处于暂停状态，我无法判断期间发生了哪些变化。"}
           </p>
         </section>
       )}
@@ -197,16 +206,22 @@ export function OvernightReport({ session }: { session: Session }) {
             ），没有补查。
           </p>
         )}
+        {failed.map(({ at, title }) => (
+          <p key={at}>
+            {timeLabel(at)} · {title}，未补查。
+          </p>
+        ))}
         {gaps.map(({ at, detail }) => (
           <p key={at}>
-            {timeLabel(at)} · {detail}
+            {timeLabel(at)} · 部分完成。{detail}
           </p>
         ))}
         {decisionNote && <p>{decisionNote}</p>}
         <footer className="overnight-byline">
           <MiraBrandLogo local />
           <span>
-            Mira · {readyAt} 写好{delivered && "，" + due + " 送达工作台"}
+            Mira · {readyAt} 写好
+            {delivered && "，" + timeLabel(session.deliveredAt ?? deadline) + " 送达工作台"}
           </span>
         </footer>
       </section>

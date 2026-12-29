@@ -385,3 +385,35 @@
     text-wrap: balance;
   }
 }
+
+.desk-hero .desk-attention,
+.desk-board .desk-new {
+  color: rgb(var(--mira-color-primary-hover));
+  min-height: 42px;
+}
+.desk-board .desk-new {
+  margin-inline-start: auto;
+}
+.desk-board > .desk-row {
+  column-gap: 16px;
+  flex-wrap: wrap;
+}
+.desk-item > .desk-wait {
+  color: rgb(var(--mira-color-primary-hover));
+  background: rgb(var(--mira-color-primary-1));
+}
+.desk-item strong,
+.desk-item small {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .desk-board > .desk-row {
+    column-gap: 10px;
+  }
+  .desk-board .desk-new {
+    gap: 3px;
+  }
+  .desk-board .desk-new svg {
+    width: 15px;
+  }
+}

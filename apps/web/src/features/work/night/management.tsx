@@ -31,7 +31,8 @@ function ScheduleEditor({ session, update, close }: ManagementProps & { close: (
   return (
     <>
       <p>
-        从 {timeLabel(FIRST)} 起算。只改后续检查，保留已有记录，
+        {session.inFlight && `本期沿用规则 v${session.inFlight.version}。`}从 {timeLabel(FIRST)}{" "}
+        起算。只改后续检查，保留已有记录，
         {timeLabel(deadlineOf(session.plan))} 照常交付。
       </p>
       <fieldset className="night-rates">
@@ -168,7 +169,10 @@ export function Management({ session, update }: ManagementProps) {
             <ConfirmDialog
               title="暂停期间会留下空缺"
               tone="default"
-              description={`恢复后从下一期继续，不补查。${delivery} 仍会交报告并注明空缺。`}
+              description={
+                (session.inFlight ? "正在执行的本期检查会继续。" : "") +
+                `恢复后从下一期继续，不补查。${delivery} 仍会交报告并注明空缺。`
+              }
               confirmText="暂停检查"
               onCancel={close}
               onConfirm={() => apply(pause(session))}
@@ -179,6 +183,7 @@ export function Management({ session, update }: ManagementProps) {
               title="停止后续检查与定时交付"
               description={
                 "已有记录和已完成的操作会保留，未决申请失效。" +
+                (session.inFlight ? "会尝试取消本期检查，结果以回执为准。" : "") +
                 (ready ? "已生成的报告保留，不再送达。" : "不会再生成晨报。")
               }
               confirmText="确认结束"

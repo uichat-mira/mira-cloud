@@ -383,7 +383,7 @@ export function buildDelegationSpec(
         title: scenario.stages[stage],
         description:
           streamStep >= 1 || revision > 0
-            ? section.description + " Mira 已根据本轮批注调整了表达。"
+            ? section.description + " 这是预设修订，请逐项核对。"
             : section.description,
       },
       children: [],

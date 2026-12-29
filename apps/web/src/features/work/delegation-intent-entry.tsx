@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import { delegationScenarios, type DelegationScenarioId } from "./delegation-fixtures";
 
 interface DelegationIntentEntryProps {
+  seedIntent?: string | undefined;
+  hasNightDraft?: boolean;
   nightIntent?: string | undefined;
   phase: "entry" | "drafting" | "error";
   onStart: (scenario: DelegationScenarioId, intent: string) => void;
@@ -12,13 +14,15 @@ interface DelegationIntentEntryProps {
 
 /** D02's beginning: users describe an outcome, not a scheduler or permission form. */
 export default function DelegationIntentEntry({
+  seedIntent,
+  hasNightDraft,
   nightIntent,
   phase,
   onStart,
   onCancel,
   exampleArtifact,
 }: DelegationIntentEntryProps) {
-  const [intent, setIntent] = useState(nightIntent ?? "");
+  const [intent, setIntent] = useState(nightIntent ?? seedIntent ?? "");
   const busy = phase === "drafting";
   const valid = intent.trim().length >= 2 && intent.length <= 500;
 
@@ -96,6 +100,9 @@ export default function DelegationIntentEntry({
         {!nightIntent && (
           <div className="delegation-entry-examples">
             <span>也可以先体验一种示例工作</span>
+            {hasNightDraft && (
+              <span>已有晨报保留在工作台。再交一份晨报时，会单独起稿，按通用流程审阅。</span>
+            )}
             <div>
               <button
                 type="button"

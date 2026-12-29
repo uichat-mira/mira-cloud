@@ -1,6 +1,14 @@
-import { OvernightLink } from "./overnight-link";
+import { deskDetailPath } from "./night/links";
+import { JobLinks } from "./night/job-links";
+import { pendingDecisions, taskWithDecision, useDecisionUpdates } from "./decision-state";
+import { TaskDecision } from "./decision-panel";
+import { OvernightLink, overnightSummary, type NightSummary } from "./overnight-link";
+import { CreateWork } from "./night/create-work";
+import { readJobs } from "./night/jobs";
+import "./night/desk.css";
+import "./night/jobs.css";
 import "./work.css";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -52,7 +60,6 @@ import {
   findPreviewTask,
   parsePreviewScenario,
   previewArtifacts,
-  previewAttentions,
   previewTasks,
   type PreviewArtifact,
   type PreviewAttention,
@@ -234,18 +241,27 @@ function WorkStack({ tasks, to }: { tasks: readonly PreviewTask[]; to: PreviewLi
   return (
     <div className="workbench-work-stack">
       {tasks.map((task) => (
-        <WorkRow key={task.id} task={task} to={to} />
+        <WorkRow key={task.id} task={taskWithDecision(task)} to={to} />
       ))}
     </div>
   );
 }
 
-function AttentionQueue({ items, to }: { items: readonly PreviewAttention[]; to: PreviewLink }) {
-  if (items.length === 0) {
+function AttentionQueue({
+  items,
+  night,
+  to,
+}: {
+  items: readonly PreviewAttention[];
+  night: NightSummary;
+  to: PreviewLink;
+}) {
+  if (items.length === 0 && night && !night.pending) {
     return <p className="workbench-inline-empty">当前没有需要你处理的事项。</p>;
   }
   return (
     <div className="workbench-attention-list">
+      <OvernightLink info={night} view="attention" />
       {items.map((attention) => (
         <AttentionRow key={attention.id} attention={attention} to={to} />
       ))}
@@ -295,6 +311,18 @@ function WorkbenchHeader({
   );
 }
 
+function overviewSummary(attentionCount: number, night: NightSummary) {
+  if (night) {
+    try {
+      const total = previewTasks.length + readJobs().length + Number(night.work);
+      return `有 ${attentionCount} 件事需要你处理，${total} 件工作在手边。`;
+    } catch {
+      // JobLinks reports the storage error alongside the readable work.
+    }
+  }
+  return "部分工作记录暂时无法读取，以下只展示可用内容。";
+}
+
 function HomePage({
   scenario,
   to,
@@ -306,12 +334,15 @@ function HomePage({
 }) {
   if (scenario === "unavailable") return <UnavailableWorkspace to={to} />;
 
+  const previewAttentions = pendingDecisions();
+  const night = scenario === "active" ? overnightSummary() : null;
+  const attentionCount = previewAttentions.length + (night?.pending ? 1 : 0);
   const widgets: CockpitWidget[] = [
     {
       id: "attention",
       title: "需要你关注",
-      action: <Link to={to("/attention")}>全部待处理 · {previewAttentions.length} 项</Link>,
-      content: <AttentionQueue items={previewAttentions} to={to} />,
+      action: <Link to={to("/attention")}>全部待处理{night && ` · ${attentionCount} 项`}</Link>,
+      content: <AttentionQueue items={previewAttentions} night={night} to={to} />,
     },
     {
       id: "schedule",
@@ -340,14 +371,15 @@ function HomePage({
         summary={
           scenario === "empty"
             ? "还没有交代过工作，从第一件开始。"
-            : "有 " +
-              previewAttentions.length +
-              " 件事需要你处理，" +
-              previewTasks.length +
-              " 件工作在手边。"
+            : overviewSummary(attentionCount, night)
         }
       />
-      {scenario === "active" && <OvernightLink />}
+      {scenario === "active" && (
+        <div className="workbench-local-links">
+          {night && !night.pending && <OvernightLink info={night} />}
+          <JobLinks />
+        </div>
+      )}
       {scenario === "empty" ? (
         <EmptyWorkspace onCreate={onCreate} />
       ) : (
@@ -378,16 +410,22 @@ function PreviewList({
     artifacts: ["Work / Artifacts", "成果", "独立查找成果，同时保留它来自哪项工作。"],
   } as const;
   const [eyebrow, title, summary] = headings[view];
+  const night = scenario === "active" ? overnightSummary() : null;
 
   return (
     <>
       <WorkbenchHeader eyebrow={eyebrow} title={title} summary={summary} />
-      {scenario === "active" && <OvernightLink view={view} />}
+      {scenario === "active" && view !== "attention" && (
+        <div className="workbench-local-links">
+          <OvernightLink info={night} view={view} />
+          <JobLinks view={view} />
+        </div>
+      )}
       {scenario === "empty" ? (
         <EmptyWorkspace onCreate={onCreate} />
       ) : view === "attention" ? (
         <section className="workbench-full-ledger workspace-page-body" aria-label="待处理列表">
-          <AttentionQueue items={previewAttentions} to={to} />
+          <AttentionQueue items={pendingDecisions()} night={night} to={to} />
         </section>
       ) : view === "tasks" ? (
         <section className="workbench-full-ledger workspace-page-body" aria-label="全部工作列表">
@@ -402,16 +440,45 @@ function PreviewList({
   );
 }
 
-function TaskRunRow({ run }: { run: PreviewRun }) {
+function TaskRunRow({
+  run,
+  task,
+  artifacts,
+  to,
+}: {
+  run: PreviewRun;
+  task: PreviewTask;
+  artifacts: readonly PreviewArtifact[];
+  to: PreviewLink;
+}) {
+  const outputs = artifacts.filter((artifact) => artifact.runId === run.id);
   return (
-    <div className="workbench-run-row">
-      <div>
-        <strong>{run.label}</strong>
-        <RunStatus status={run.status} />
+    <details className="workbench-execution-details">
+      <summary className="workbench-run-row cursor-pointer">
+        <div>
+          <strong>{run.label}</strong>
+          <RunStatus status={run.status} />
+        </div>
+        <p>{run.summary}</p>
+        <small>
+          {run.updated} · <span className="show-run">查看记录</span>
+          <span className="hide-run">收起记录</span>
+        </small>
+      </summary>
+      <div className="workbench-execution">
+        <p>执行位置 · {task.location}</p>
+        <p>执行编号 · {run.id}</p>
+        {outputs.length ? (
+          outputs.map((artifact) => (
+            <Link key={artifact.id} to={to("/artifacts/" + artifact.id)}>
+              本次成果 · {artifact.title} {artifact.version}
+            </Link>
+          ))
+        ) : (
+          <span>本次没有关联成果。</span>
+        )}
       </div>
-      <p>{run.summary}</p>
-      <small>{run.updated}</small>
-    </div>
+    </details>
   );
 }
 
@@ -496,6 +563,9 @@ function TaskOverview({
 }) {
   return (
     <div className="workbench-task-overview workspace-page-body">
+      {attentions.map((attention) => (
+        <TaskDecision key={attention.id} attention={attention} />
+      ))}
       <section className="workbench-task-now" aria-label="当前状态与下一步">
         <div className="workbench-task-now-main">
           <div className="workbench-zone-heading">
@@ -506,7 +576,7 @@ function TaskOverview({
           <div className="workbench-task-next">
             <small>下一步</small>
             <strong>{task.next}</strong>
-            <span>真实执行动作尚未接入，本页只展示工作上下文。</span>
+            <span>演示状态，不会启动后台执行。</span>
           </div>
         </div>
 
@@ -525,16 +595,6 @@ function TaskOverview({
           </div>
         </dl>
       </section>
-
-      {attentions.length > 0 ? (
-        <section className="workbench-task-section" aria-label="需要你处理">
-          <div className="workbench-zone-heading">
-            <span>需要你处理</span>
-            <small>{attentions.length} 项</small>
-          </div>
-          <AttentionQueue items={attentions} to={to} />
-        </section>
-      ) : null}
 
       <section className="workbench-task-section" aria-label="近期进展">
         <div className="workbench-zone-heading">
@@ -573,7 +633,7 @@ function TaskProgress({
       <section aria-label={task.title + " 的进展"}>
         <div className="workbench-zone-heading">
           <span>工作进展</span>
-          <small>按 Fixture 记录展示，不推断真实执行阶段</small>
+          <small>演示记录 · 含执行与成果</small>
         </div>
         <TaskProgressFeed runs={runs} artifacts={artifacts} to={to} />
       </section>
@@ -587,12 +647,11 @@ function TaskProgress({
         >
           <div className="workbench-run-list">
             {runs.map((run) => (
-              <TaskRunRow key={run.id} run={run} />
+              <TaskRunRow key={run.id} run={run} task={task} artifacts={artifacts} to={to} />
             ))}
           </div>
           <p className="workbench-boundary-note">
-            Fixture Run 只保留 requested / running / completed 的来源事实；它是工作进展的执行证据，
-            不是 Task 的一级产品对象。
+            展开任意一次执行，查看执行位置、编号和这次产生的成果。
           </p>
         </ExpandableSection>
       ) : null}
@@ -657,6 +716,16 @@ function ArtifactDetail({
 }) {
   const source = findPreviewTask(artifact.taskId);
   const sourceRun = findPreviewRuns(artifact.taskId).find((run) => run.id === artifact.runId);
+  const [creating, setCreating] = useState(false);
+  const navigate = useNavigate();
+  const reference =
+    source && sourceRun && artifact.version
+      ? {
+          title: artifact.title,
+          version: artifact.version,
+          excerpt: `示例元数据 · ${artifact.type} · 来源《${source.title}》 · ${sourceRun.label}。仅引用这版的基本信息，未提供正文。`,
+        }
+      : null;
 
   return (
     <>
@@ -664,7 +733,27 @@ function ArtifactDetail({
         eyebrow="Work / Artifact"
         title={artifact.title}
         summary={artifact.type + " · " + artifact.version + " · " + artifact.updated}
+        action={
+          reference && (
+            <button
+              type="button"
+              className="workbench-primary-link workbench-reuse"
+              aria-haspopup="dialog"
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={15} aria-hidden />
+              基于这版再交代
+            </button>
+          )
+        }
       />
+      {creating && reference && (
+        <CreateWork
+          source={reference}
+          close={() => setCreating(false)}
+          created={(id) => navigate("/?job=" + encodeURIComponent(id))}
+        />
+      )}
 
       {view === "preview" ? (
         <section className="workbench-artifact-preview workspace-page-body" aria-label="成果预览">
@@ -672,9 +761,9 @@ function ArtifactDetail({
             <FileText size={24} aria-hidden="true" />
           </div>
           <div>
-            <small>Fixture 预览</small>
+            <small>示例成果 · 私人工作台</small>
             <h2>{artifact.title}</h2>
-            <p>这里保留真正的成果阅读区域。文件内容、下载权限与版本读取尚未接入。</p>
+            <p>{reference?.excerpt ?? "来源或版本信息不完整，暂时无法引用这份成果。"}</p>
             <p className="workbench-artifact-context-links">
               <Link to={to("/artifacts/" + artifact.id + "?view=source")}>查看来源信息</Link>
               <span aria-hidden="true"> · </span>
@@ -713,7 +802,7 @@ function ArtifactDetail({
             </div>
             <div>
               <dt>访问状态</dt>
-              <dd>Fixture 可读；不代表真实 ACL</dd>
+              <dd>仅可读取示例元数据</dd>
             </div>
           </dl>
         </section>
@@ -776,15 +865,36 @@ function DetailPreview({
   }
 
   if (task) {
-    return <TaskDetail task={task} view={taskTopic(params.get("view"))} to={to} />;
+    return (
+      <TaskDetail task={taskWithDecision(task)} view={taskTopic(params.get("view"))} to={to} />
+    );
   }
 
   return (
     <ArtifactDetail
+      key={artifactId}
       artifact={artifact as PreviewArtifact}
       view={artifactTopic(params.get("view"))}
       to={to}
     />
+  );
+}
+
+// Share the original task, execution and artifact views, including the same
+// decision receipts. Scenario routes stay in the full workspace.
+export function DeskDetail() {
+  useDecisionUpdates();
+  return (
+    <Routes>
+      <Route
+        path="/tasks/:taskId"
+        element={<DetailPreview kind="task" scenario="active" to={deskDetailPath} />}
+      />
+      <Route
+        path="/artifacts/:artifactId"
+        element={<DetailPreview kind="artifact" scenario="active" to={deskDetailPath} />}
+      />
+    </Routes>
   );
 }
 
@@ -832,6 +942,7 @@ function hasWorkPreviewDebug(pathname: string): boolean {
 }
 
 export function WorkspaceShell() {
+  useDecisionUpdates();
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -847,7 +958,7 @@ export function WorkspaceShell() {
     setParams(updated);
   };
 
-  const visibleTasks = scenario === "active" ? previewTasks : [];
+  const visibleTasks = scenario === "active" ? previewTasks.map(taskWithDecision) : [];
   const isSettings =
     location.pathname.startsWith("/settings/") || location.pathname === "/diagnostics";
   const isNotifications = location.pathname.startsWith("/notifications");
