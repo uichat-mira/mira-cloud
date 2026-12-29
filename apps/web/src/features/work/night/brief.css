@@ -1,0 +1,309 @@
+.brief blockquote {
+  max-width: 700px;
+  padding: 2px 0 2px 1.125rem;
+  border-inline-start: 2px solid rgb(var(--mira-color-primary-3));
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 0.9375rem;
+  line-height: 1.8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.brief > section {
+  margin-block-start: 2.375rem;
+}
+
+.brief h1 {
+  margin: 0.8125rem 0 0.875rem;
+  font-family: var(--night-serif);
+  font-size: clamp(1.875rem, 3.5vw, 2.6875rem);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: -0.04em;
+}
+
+.brief h1 span,
+.brief-track {
+  color: rgb(var(--mira-color-primary));
+}
+
+.brief-promise {
+  font-size: 1.125rem;
+  line-height: 2.05;
+  letter-spacing: 0.012em;
+  color: color-mix(
+    in srgb,
+    rgb(var(--mira-color-text-primary)),
+    rgb(var(--mira-color-text-secondary)) 55%
+  );
+}
+
+.brief-promise p + p {
+  margin-top: 0.9375rem;
+}
+
+.brief-promise button {
+  position: relative;
+  display: inline-block;
+  padding-inline: 1px;
+  line-height: 1.7;
+  white-space: nowrap;
+  color: rgb(var(--mira-color-primary-hover));
+  border-bottom: 1px dashed rgb(var(--mira-color-primary));
+}
+
+.brief-promise button:is(:hover, :focus-visible) {
+  border-bottom-style: solid;
+  background-color: rgb(var(--mira-color-primary-2));
+}
+
+/* Preserve the sentence baseline while expanding the inline touch area. */
+@media (pointer: coarse) {
+  .brief-promise button::before {
+    content: "";
+    position: absolute;
+    inset: min(0px, 50% - 22px) 0;
+  }
+}
+
+.brief-track {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 46px;
+  margin-top: 1.875rem;
+}
+
+.brief-track::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  height: 1px;
+  background-color: rgb(var(--mira-color-primary-3));
+}
+
+.brief-track svg {
+  stroke-width: 1.6;
+  background-color: rgb(var(--mira-color-surface-primary));
+  box-shadow: 0 0 0 10px rgb(var(--mira-color-surface-primary));
+}
+
+.brief-track i {
+  width: 7px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-color: rgb(var(--mira-color-primary-3));
+  box-shadow: 0 0 0 4px rgb(var(--mira-color-surface-primary));
+}
+
+.brief .brief-end {
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.brief-end span:nth-child(2) {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 0.8125rem;
+  text-align: center;
+}
+
+.brief-limits {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5625rem;
+  margin-block: 1.3125rem 0.5rem;
+  font-size: 0.875rem;
+  color: rgb(var(--mira-color-text-secondary));
+  line-height: 1.7;
+}
+
+.brief-limits svg {
+  margin-top: 3px;
+  flex: none;
+  color: rgb(var(--mira-color-success-text));
+}
+
+.brief-limits small,
+.brief-settings small {
+  display: block;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+
+.brief > section > .desk-tool {
+  min-height: 44px;
+  font-size: 0.875rem;
+}
+
+.brief-commit {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.875rem;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  margin-top: 2rem;
+  padding-top: 1.375rem;
+}
+
+.brief-commit button,
+.brief-settings + footer button {
+  min-height: 48px;
+  font-size: 0.9375rem;
+  border-radius: var(--mira-radius-ui-surface);
+}
+
+.brief-commit button:last-child {
+  padding-inline: 1.75rem;
+}
+
+.brief-settings fieldset + fieldset {
+  margin-top: 1rem;
+}
+
+.brief-settings legend {
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+  color: rgb(var(--mira-color-text-secondary));
+}
+
+.brief-settings fieldset > div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  background-color: rgb(var(--mira-color-cloudy-2));
+  padding: 4px;
+  border-radius: var(--mira-radius-ui-panel);
+}
+
+.brief-settings fieldset button {
+  grid-column: span 2;
+  min-height: 44px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 0.875rem;
+  border-radius: var(--mira-radius-ui-control);
+}
+
+.brief-settings fieldset button:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+.brief-settings button[aria-pressed="true"] {
+  color: rgb(var(--mira-color-primary-hover));
+  font-weight: 550;
+  background-color: rgb(var(--mira-color-surface-primary));
+  box-shadow: var(--mira-shadow-sm);
+}
+
+.brief-settings [role="status"] {
+  margin-block: 0.875rem 0.375rem;
+  padding: 0.875rem 1rem;
+  background-color: rgb(var(--mira-color-surface-soft));
+  border-radius: var(--mira-radius-ui-panel);
+  line-height: 1.8;
+}
+
+.brief-settings label {
+  display: flex;
+  gap: 0.625rem;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.brief-settings input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: rgb(var(--mira-color-primary));
+}
+
+.brief-settings + footer button:last-child {
+  flex: 1;
+}
+
+@media (max-width: 700px) {
+  .desk-page.brief {
+    padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .brief blockquote {
+    padding: 0 0 0 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .brief > section {
+    margin-top: 1.8125rem;
+  }
+
+  .brief h1 {
+    margin: 0.625rem 0 0.8125rem;
+    font-size: 1.75rem;
+  }
+
+  .brief-promise {
+    font-size: 1.0625rem;
+    line-height: 2;
+  }
+
+  .brief-promise p + p {
+    margin-top: 0.625rem;
+  }
+
+  .brief-track {
+    margin-top: 1.125rem;
+  }
+
+  .brief-track svg {
+    width: 21px;
+    height: 21px;
+  }
+
+  .brief-track i {
+    width: 6px;
+  }
+
+  .brief .brief-end {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 4px;
+    font-size: 0.8125rem;
+  }
+
+  .brief-end span:nth-child(2) {
+    font-size: 0.75rem;
+  }
+
+  .brief-limits {
+    margin-top: 1.1875rem;
+    font-size: 0.8125rem;
+  }
+
+  .brief > section > .desk-tool {
+    scroll-margin-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .brief-commit {
+    position: fixed;
+    z-index: 4;
+    inset: auto 0 0;
+    margin: 0;
+    gap: 0.625rem;
+    padding: 12px clamp(14px, 5vw, 20px) calc(14px + env(safe-area-inset-bottom, 0px));
+    background-color: rgb(var(--mira-color-surface-primary));
+  }
+
+  .brief-commit button:last-child {
+    flex: 1;
+    padding-inline: 0.625rem;
+  }
+}
+
+@media (max-width: 365px) {
+  .brief-commit button:first-child {
+    padding-inline: 0.875rem;
+  }
+}

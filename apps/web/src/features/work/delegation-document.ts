@@ -1,4 +1,10 @@
-import { intervalFromText, nightPlan, overnight, revisionNote } from "./overnight-plan";
+import {
+  deadlineFromText,
+  intervalFromText,
+  nightPlan,
+  overnight,
+  revisionNote,
+} from "./overnight-plan";
 import { z } from "zod";
 import {
   delegationScenarios,
@@ -109,7 +115,11 @@ export function createDelegationDraft(
   const config = { ...scenario.initialConfig };
   const normalizedIntent = (intentOverride?.trim() || scenario.intent).slice(0, 500);
   if (scenarioId === "custom" || scenarioId === "overnight") {
-    const interval = intervalFromText(normalizedIntent);
+    const interval = intervalFromText(normalizedIntent, scenarioId === "overnight");
+    if (scenarioId === "overnight") {
+      const deadline = deadlineFromText(normalizedIntent);
+      if (deadline) config["deadline"] = deadline;
+    }
     config["frequency"] =
       interval && (scenarioId === "custom" || interval !== "weekly") ? interval : "pending";
   }
@@ -275,7 +285,10 @@ export function alignDocumentAgreement(
 export function stageReady(draft: DelegationDraft, stage: DelegationStage) {
   if (!isAgreementConsistent(draft, stage)) return false;
   if (stage === 1 && draft.stages[1].config["frequency"] === "pending") return false;
-  if (draft.scenarioId !== "overnight" || stage !== 2) return true;
+  if (draft.scenarioId !== "overnight") return true;
+  if (stage === 1 && draft.stages[1].config["deadline"] === "pending") return false;
+  if (stage !== 2) return true;
+  if (draft.stages[1].config["deadline"] !== draft.stages[2].config["deadline"]) return false;
   return (
     nightPlan(draft) !== null &&
     draft.stages

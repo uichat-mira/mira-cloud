@@ -1,0 +1,35 @@
+@font-face {
+  font-family: "Mira Song";
+  src: url("./song.woff") format("woff");
+  font-weight: 100 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Song";
+  src: url("./song-semibold.woff") format("woff");
+  font-weight: 550 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-semibold.woff") format("woff");
+  font-weight: 550 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-italic.woff") format("woff");
+  font-weight: 100 500;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-semibold-italic.woff") format("woff");
+  font-weight: 550 900;
+  font-style: italic;
+  font-display: swap;
+}

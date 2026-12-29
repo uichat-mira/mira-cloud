@@ -1,79 +1,51 @@
 import "./overnight.css";
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router";
 import {
   ArrowLeft,
   ArrowRight,
+  Bookmark,
+  BookmarkCheck,
+  ChevronDown,
+  Clock3,
+  History,
+  ListChecks,
   MoonStar,
+  NotebookPen,
   Pause,
-  Play,
   RotateCcw,
-  Settings2,
-  Sunrise,
 } from "lucide-react";
-import { Button } from "../../components/mira-design/Button";
-import { ModalShell } from "../../components/mira-design/Modal";
-import ConfirmDialog from "../../components/mira-design/ConfirmDialog";
 import type { DelegationDraft } from "./delegation-document";
-import { OvernightDecision, OvernightReport } from "./overnight-output";
 import { OvernightAgreement } from "./overnight-agreement";
-import { cadence, nightPlan, nightRunKey } from "./overnight-plan";
+import {
+  NightFinding,
+  OvernightDecision,
+  OvernightReport,
+  decisionNotes,
+} from "./overnight-output";
 import {
   advance,
-  DEADLINE,
-  changeFrequency,
+  deadlineOf,
   decide,
-  finish,
-  isSession,
+  milestones,
   nextCheck,
-  pause,
   resume,
-  start,
   timeLabel,
   type Session,
 } from "./overnight-model";
+import { cadence } from "./overnight-plan";
+import { Management } from "./night/management";
 
-function loadRun(draft: DelegationDraft) {
-  const initial = nightPlan(draft);
-  if (!initial) return null;
-  try {
-    const raw = sessionStorage.getItem(nightRunKey);
-    if (!raw) return start(initial);
-    const data: unknown = JSON.parse(raw);
-    return isSession(data) &&
-      data.plan.makers === initial.makers &&
-      data.plan.allowDraft === initial.allowDraft
-      ? data
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function upcoming(s: Session) {
-  const at = nextCheck(s);
-  return at !== null ? timeLabel(at) : "本晚无后续检查";
-}
-
-function Timeline({ session }: { session: Session }) {
+function Timeline({ session, draft }: { session: Session; draft: DelegationDraft }) {
   const { checks, events } = session;
   const skipped = checks.filter((c) => c.kind === "skipped").length;
   return (
-    <>
-      <h2>托管记录</h2>
-      <ol className="night-log">
-        {events.map(({ at, text }, i) => (
-          <li key={i}>
-            <time>{timeLabel(at)}</time>
-            <span>{text}</span>
-          </li>
-        ))}
-      </ol>
+    <div className="night-history">
       {checks.length > 0 && (
-        <details className="night-detail">
+        <details>
           <summary>
+            <ListChecks />
             逐次检查 · 执行 {checks.length - skipped} 次
             {skipped > 0 ? "，跳过 " + skipped + " 次" : ""}
+            <ChevronDown />
           </summary>
           <ol className="night-log">
             {checks.map((c) => (
@@ -90,257 +62,181 @@ function Timeline({ session }: { session: Session }) {
           </ol>
         </details>
       )}
-    </>
+      <details>
+        <summary>
+          <History />
+          委托经过
+          <ChevronDown />
+        </summary>
+        <ol className="night-log">
+          {events.map(({ at, text }, i) => (
+            <li key={i}>
+              <time>{timeLabel(at)}</time>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      </details>
+      <details>
+        <summary>
+          <NotebookPen />
+          回看委托与原话
+          <ChevronDown />
+        </summary>
+        <OvernightAgreement draft={draft} />
+        {draft.comments.map((c) => (
+          <p key={c.id} className="night-hint">
+            批注 · {c.text}（{c.status === "resolved" ? "已处理" : "已放弃"}）
+          </p>
+        ))}
+      </details>
+    </div>
   );
 }
 
-function RunningWork({ session: s, update }: { session: Session; update: (s: Session) => void }) {
-  const [dialog, setDialog] = useState<"pause" | "finish" | "frequency" | null>(null);
-  const [frequency, setFrequency] = useState(s.plan.frequency);
+function Progress({ session: s, update }: { session: Session; update: (next: Session) => void }) {
   const paused = s.status === "paused";
-  const latest = s.checks.filter((c) => c.kind !== "skipped").at(-1);
-  const next = advance(s);
-  const proposed = changeFrequency(s, frequency);
-  const finding = s.checks.find((c) => c.kind === "important");
-  function apply(next: Session) {
-    setDialog(null);
-    update(next);
-  }
-  const ready = s.report === "ready";
+  const due = timeLabel(deadlineOf(s.plan));
+  const next = nextCheck(s);
+  const latest = s.checks.findLast((c) => c.kind !== "skipped");
+  const gap = s.checks.find((c) => c.kind === "gap");
+  const found = s.checks.some((c) => c.kind === "important");
   return (
-    <>
-      <section className="night-current" aria-label="托管进度">
-        <h2 aria-live="polite">
-          {ready
-            ? "晨报已生成"
-            : paused
-              ? "已暂停检查"
-              : !s.checks.length
-                ? "已接收，今晚 22:00 首次检查"
-                : "正在替你留意"}
-        </h2>
-        <p>
-          {ready
-            ? "等待 09:00 送达工作台。"
-            : paused
-              ? "恢复后不补查，09:00 仍会交报告。"
-              : cadence(s.plan.frequency) + "检查一次，重要变化才提醒。"}
-        </p>
-        <dl className="night-times">
-          <div>
-            <dt>上次检查</dt>
-            <dd>{latest ? timeLabel(latest.at) : "尚未开始"}</dd>
+    <section aria-label="托管进度">
+      {found ? (
+        <NightFinding session={s} />
+      ) : (
+        <section className="overnight-finding">
+          <div className="overnight-kicker">
+            <MoonStar size={16} />
+            {s.plan.subject} · {paused ? "已暂停" : s.checks.length ? "正在留意" : "已接收"}
           </div>
-          <div>
-            <dt>下次检查</dt>
-            <dd>{paused ? "已暂停" : nextCheck(s) === null ? "已查完" : upcoming(s)}</dd>
-          </div>
-          <div>
-            <dt>晨报交付</dt>
-            <dd>09:00</dd>
-          </div>
-        </dl>
-        {latest?.kind === "gap" && <p className="night-notice">{latest.title}</p>}
-        <div className="night-controls">
-          {!ready && (
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => (paused ? apply(resume(s)) : setDialog("pause"))}
-              >
-                {paused ? <Play size={15} /> : <Pause size={15} />}
-                {paused ? "恢复检查" : "暂停"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setFrequency(s.plan.frequency);
-                  setDialog("frequency");
-                }}
-              >
-                <Settings2 size={15} />
-                修改规则
-              </Button>
-            </>
-          )}
-          <Button variant="danger-ghost" size="sm" onClick={() => setDialog("finish")}>
-            提前结束
-          </Button>
-        </div>
-      </section>
-      {finding && (
-        <section className="night-finding">
-          <small>
-            重要变化 · {timeLabel(finding.at)} · {finding.source}
-          </small>
-          <strong>{finding.title}</strong>
-          <p>{finding.detail}</p>
+          <h1>
+            {paused
+              ? "已暂停，等你回来。"
+              : s.checks.length
+                ? "检查记录已经收好。"
+                : "今晚的事，交给我吧。"}
+          </h1>
+          <p>
+            {paused
+              ? "恢复后从下一个计划时刻继续，暂停期间不会补查。"
+              : s.checks.length
+                ? "目前没有已核实的重要变化。"
+                : "我会从 22:00 开始，" +
+                  cadence(s.plan.frequency) +
+                  "看看" +
+                  (s.plan.opensource ? "开源工具" : s.plan.makers ? "独立开发者" : "AI 产品") +
+                  "的动向。有重要变化再提醒你，其他的留到晨报里说。"}
+          </p>
         </section>
       )}
-      <OvernightDecision session={s} onDecide={(answer) => apply(decide(s, answer))} />
-      {s.decision !== "pending" && s.decision !== "none" && (
-        <p role="status" className="night-notice">
-          {
-            {
-              approved: "本次已授权，仅模拟发送。",
-              rejected: "已拒绝外发，不影响检查计划。",
-              returned: "已退回修改，原稿未发出。",
-            }[s.decision]
-          }
-        </p>
-      )}
-      <div className="night-advance">
-        <Button variant="primary" onClick={() => apply(next)}>
-          推进到 {timeLabel(next.now)} <ArrowRight size={16} />
-        </Button>
-        {next.status !== "completed" && (
-          <Button variant="ghost" onClick={() => apply(advance(s, DEADLINE))}>
-            直达 09:00
-          </Button>
+      <div className="night-next" aria-live="polite">
+        {paused ? <Pause /> : <Clock3 />}
+        <div>
+          <strong>
+            {paused ? "已暂停检查" : next ? "下次检查在 " + timeLabel(next) : "计划内的检查已结束"}
+          </strong>
+          <p>
+            {latest && "上次检查 " + timeLabel(latest.at) + " · "}
+            {paused ? "仍会在 " : s.now < 1440 ? "明早 " : "今天 "}
+            {due} 交晨报{paused ? "，不补查" : " · 仅自己可见"}
+          </p>
+        </div>
+        {paused && (
+          <button className="desk-tool" onClick={() => update(resume(s))}>
+            恢复检查
+          </button>
         )}
       </div>
-      <p className="night-hint">
-        手动快进演示时间。
-        {s.decision === "pending" ? "不处理的申请到期自动失效。" : "不会实际联网、推送或外发。"}
-      </p>
-      <ModalShell
-        open={dialog !== null}
-        title={
-          dialog === "pause"
-            ? "暂停接下来的检查？"
-            : dialog === "finish"
-              ? "提前结束托管？"
-              : "修改检查节奏"
-        }
-        width={440}
-        onClose={() => setDialog(null)}
-      >
-        {dialog === "frequency" ? (
-          <div className="night-options">
-            <p>保持 22:00 为起点。只调整后续检查，不改历史和 09:00 的交付。</p>
-            {([1, 6, 24] as const).map((f) => (
-              <label key={f}>
-                <input
-                  name="frequency"
-                  type="radio"
-                  checked={frequency === f}
-                  onChange={() => setFrequency(f)}
-                />
-                {cadence(f)}一次
-              </label>
-            ))}
-            <p>
-              下一次检查 · {upcoming(paused ? resume(proposed) : proposed)}
-              {paused ? "（若现在恢复）" : ""}
-            </p>
-            <Button disabled={s.plan.frequency === frequency} onClick={() => apply(proposed)}>
-              保存规则
-            </Button>
-          </div>
-        ) : (
-          dialog && (
-            <ConfirmDialog
-              title={dialog === "pause" ? "暂停期间会留下空缺" : "停止后续检查与定时交付"}
-              tone={dialog === "pause" ? "default" : "danger"}
-              description={
-                dialog === "pause"
-                  ? "恢复后从下一期继续，不补查。明早 09:00 仍会交报告并注明空缺。"
-                  : "当前没有正在执行的检查。已有记录与已完成的操作将保留，未决申请失效。" +
-                    (ready ? "已生成的报告保留，不再送达。" : "不会再生成晨报。")
-              }
-              confirmText={dialog === "pause" ? "暂停检查" : "确认结束"}
-              onCancel={() => setDialog(null)}
-              onConfirm={() => apply(dialog === "pause" ? pause(s) : finish(s))}
-            />
-          )
-        )}
-      </ModalShell>
-    </>
+      {gap && (
+        <p className="night-notice">
+          {timeLabel(gap.at)} · {gap.title}
+        </p>
+      )}
+    </section>
   );
 }
 
 export default function OvernightWork({
   draft,
-  onReset,
+  session: s,
+  update,
+  back,
+  reset,
 }: {
   draft: DelegationDraft;
-  onReset: () => void;
+  session: Session;
+  update: (next: Session) => void;
+  back: () => void;
+  reset: () => void;
 }) {
-  const [session, setSession] = useState(() => loadRun(draft));
-  const [failed, setFailed] = useState(false);
-  const [reset, setReset] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const open = session?.status === "active" || session?.status === "paused";
-  useEffect(() => {
-    if (!session) return;
-    try {
-      sessionStorage.setItem(nightRunKey, JSON.stringify(session));
-      setFailed(false);
-    } catch {
-      setFailed(true);
-    }
-  }, [session]);
-  useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-    heading.current?.scrollIntoView?.({ block: "start" });
-  }, [open]);
+  const open = s.status === "active" || s.status === "paused";
+  const report = s.report === "ready" || s.report === "delivered";
+  const next = milestones(s.plan).find((at) => at > s.now);
+  const deadline = deadlineOf(s.plan);
   return (
-    <article className="workspace-page-body night-work" aria-label="晨报托管">
-      <header className="night-head">
-        <Link to="/">
-          <ArrowLeft size={15} />
+    <article className="desk-page night-work" aria-label="晨报托管">
+      <div className="desk-row desk-sub">
+        <button className="desk-tool" onClick={back}>
+          <ArrowLeft />
           工作台
-        </Link>
-        <span>本地演示 · 上海时间</span>
-      </header>
-      <h1 ref={heading} tabIndex={-1}>
-        {session?.plan.subject ?? "AI 行业晨报"}
-      </h1>
-      {failed && <p role="alert">无法保存演示进度，请保持本页打开。</p>}
-      {session ? (
-        <>
-          <div className="night-clock">
-            {session.now < 30 * 60 ? <MoonStar size={16} /> : <Sunrise size={16} />}{" "}
-            {session.now < 24 * 60 ? "今晚" : "次日"} {timeLabel(session.now)} ·{" "}
-            {open ? "演示时钟" : session.status === "ended" ? "已提前结束" : "托管已结束"}
-          </div>
-          {open && <RunningWork session={session} update={setSession} />}
-          {session.report === "cancelled" && (
-            <p className="night-notice">未生成晨报。已有记录已保留，未授权的摘要不会发出。</p>
-          )}
-          <OvernightReport session={session} />
-          <Timeline session={session} />
-          <details className="night-detail">
-            <summary>回看委托与原话</summary>
-            <OvernightAgreement draft={draft} />
-          </details>
-        </>
+        </button>
+        {open ? (
+          <Management session={s} update={update} />
+        ) : (
+          report && (
+            <button
+              className="desk-tool"
+              aria-pressed={!!s.bookmarked}
+              onClick={() => update({ ...s, bookmarked: !s.bookmarked })}
+            >
+              {s.bookmarked ? <BookmarkCheck /> : <Bookmark />}
+              {s.bookmarked ? "已收藏" : "收藏"}
+            </button>
+          )
+        )}
+      </div>
+      {report ? (
+        <OvernightReport session={s} />
+      ) : open ? (
+        <Progress session={s} update={update} />
       ) : (
-        <p role="alert">本页记录不完整，请重新体验。</p>
+        <section className="overnight-finding">
+          <h1>委托已提前结束。</h1>
+          <p>未生成晨报。检查记录已保留，未授权的摘要不会发出。</p>
+        </section>
       )}
-      <Button variant="ghost" onClick={() => setReset(true)}>
-        <RotateCcw size={14} />
-        重新体验
-      </Button>
-      <ModalShell open={reset} title="重新体验" width={408} onClose={() => setReset(false)}>
-        <ConfirmDialog
-          title="清除本次演示记录？"
-          description="本标签页的晨报、检查和批注会一起清除。其他工作不受影响。"
-          confirmText="重新开始"
-          onCancel={() => setReset(false)}
-          onConfirm={() => {
-            try {
-              sessionStorage.removeItem(nightRunKey);
-              onReset();
-            } catch {
-              setFailed(true);
-            }
-            setReset(false);
-          }}
-        />
-      </ModalShell>
+      {s.decision === "pending" && open ? (
+        <OvernightDecision session={s} onDecide={(answer) => update(decide(s, answer))} />
+      ) : (
+        !report &&
+        s.decision !== "none" && (
+          <p className="night-hint" role="status">
+            {s.decision === "pending" ? "申请已失效，摘要未发送。" : decisionNotes[s.decision]}
+          </p>
+        )
+      )}
+      {open && next && (
+        <div className="night-advance">
+          <span>演示时间 · {timeLabel(s.now)}</span>
+          <button className="desk-tool" onClick={() => update(advance(s))}>
+            推进到 {timeLabel(next)} <ArrowRight />
+          </button>
+          {next < deadline && (
+            <button className="desk-tool" onClick={() => update(advance(s, deadline))}>
+              直达 {timeLabel(deadline)}
+            </button>
+          )}
+        </div>
+      )}
+      <Timeline session={s} draft={draft} />
+      {!open && (
+        <button className="desk-tool night-restart" onClick={reset}>
+          <RotateCcw />
+          重新体验
+        </button>
+      )}
     </article>
   );
 }

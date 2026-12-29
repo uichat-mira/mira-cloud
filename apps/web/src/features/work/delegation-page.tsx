@@ -24,7 +24,7 @@ import DelegationIntentEntry from "./delegation-intent-entry";
 import ConfirmDialog from "../../components/mira-design/ConfirmDialog";
 import { StepIndicator } from "../../components/mira-design/StepIndicator";
 import { ModalShell } from "../../components/mira-design/Modal";
-import { useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { delegationRegistry } from "./delegation-catalog";
 import { findPreviewArtifact } from "./fixture-data";
 import { createFixtureRevisionProposal } from "./delegation-revision-fixture";
@@ -54,7 +54,6 @@ import {
   type DelegationStage,
 } from "./delegation-fixtures";
 
-const OvernightWork = lazy(() => import("./overnight-work"));
 const DelegationReviewDocument = lazy(() => import("./delegation-review-document"));
 const DelegationDiffReview = lazy(() => import("./delegation-diff-review"));
 const MarkdownText = lazy(async () => {
@@ -184,10 +183,12 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
       (draft.acceptedCount === 3 ? 2 : (draft.acceptedCount as DelegationStage)),
   );
   const [timelineOpen, setTimelineOpen] = useState(false);
-  const [commentsOpen, setCommentsOpen] = useState(false);
+  const startWithComment =
+    night && !!storedDraft && new URLSearchParams(location.search).has("comment");
+  const [commentsOpen, setCommentsOpen] = useState(startWithComment);
   const [commentText, setCommentText] = useState("");
   const [pendingAnchor, setPendingAnchor] = useState<TextReviewAnchor | null>(null);
-  const [wholeStageComment, setWholeStageComment] = useState(false);
+  const [wholeStageComment, setWholeStageComment] = useState(startWithComment);
   const [selectionPosition, setSelectionPosition] = useState<{ left: number; top: number } | null>(
     null,
   );
@@ -859,7 +860,17 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
       editingBody
     )
       return;
-    setDraft((previous) => acceptDocumentStage(previous, stage));
+    const accepted = acceptDocumentStage(draft, stage);
+    if (accepted === draft) return;
+    if (night && stage === finalStageIndex) {
+      try {
+        sessionStorage.setItem(storageKey, JSON.stringify(accepted));
+      } catch {
+        setSaveStatus("failed");
+        return;
+      }
+    }
+    setDraft(accepted);
     setPendingAnchor(null);
     setWholeStageComment(false);
     setCommentText("");
@@ -923,11 +934,7 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
   };
 
   if (night && demoFinished && entryPhase === "review") {
-    return (
-      <Suspense fallback={<p>正在打开托管记录…</p>}>
-        <OvernightWork draft={draft} onReset={returnToIntent} />
-      </Suspense>
-    );
+    return <Navigate to="/?night=progress" replace />;
   }
   const initialIntent = (location.state as { intent?: unknown } | null)?.intent;
   if (entryPhase !== "review") {
@@ -1090,6 +1097,11 @@ export default function DelegationPage({ night = false }: { night?: boolean }) {
               {night ? " · " + scenario.stages[stage] : ""}
             </h2>
             {night && stage === 0 && <p className="night-quote">{draft.intent}</p>}
+            {night && stage === 1 && record.config["deadline"] === "pending" && (
+              <p className="night-notice" role="alert">
+                交付时间待确认。请选择明早的交付时间。
+              </p>
+            )}
             {night &&
               stage === 2 &&
               !stageReady(draft, stage) &&

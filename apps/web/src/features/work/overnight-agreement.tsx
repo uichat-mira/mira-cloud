@@ -1,4 +1,5 @@
 import "./overnight.css";
+import { DEADLINE, deadlineOf, timeLabel } from "./overnight-model";
 import type { DelegationDraft } from "./delegation-document";
 import type { DelegationStage } from "./delegation-fixtures";
 import { cadence, coverage, nightPlan, overnight } from "./overnight-plan";
@@ -16,11 +17,12 @@ export function OvernightAgreement({
 }) {
   const plan = nightPlan(draft);
   if (!plan) return <p role="alert">请回到检查节奏，确认频率。</p>;
-  const { count, last } = coverage(plan.frequency);
+  const deadline = deadlineOf(plan);
+  const { count, last } = coverage(plan.frequency, deadline);
   const rows = [
-    ["关注", plan.makers ? "AI 产品与独立开发者社区" : "仅 AI 产品更新"],
+    ["关注", plan.subject + (plan.makers ? "及独立开发者社区" : "，不看开发者社区")],
     ["检查", "今晚 22:00 起，" + cadence(plan.frequency) + "一次，重要变化才提醒。"],
-    ["交付", "明早 09:00 前，报告只交到我的工作台。"],
+    ["交付", "明早 " + timeLabel(deadline) + "，报告只交到我的工作台。"],
   ] as const;
   const custom = draft.intent !== overnight.intent;
   return (
@@ -51,7 +53,7 @@ export function OvernightAgreement({
         </div>
       </dl>
       <p className="night-hint">
-        上海时间 · 推算共 {count} 次，末次{last}。09:00 不再检查。
+        上海时间 · 推算共 {count} 次，末次{last}。{timeLabel(deadline)} 不再检查。
       </p>
       {review && (
         <>
@@ -60,9 +62,11 @@ export function OvernightAgreement({
               这是固定的 AI 晨报演示。原话仅供核对，时间、对象和权限以上面列出的约定为准。
             </p>
           )}
-          {(!plan.makers || plan.frequency !== 1) && (
+          {(!plan.makers || plan.opensource || plan.frequency !== 1 || deadline !== DEADLINE) && (
             <p className="night-notice">
-              与初始示例不同，{!plan.makers ? "不再查看开发者社区。" : ""}
+              与初始示例不同，{plan.opensource ? "改看开源工具。" : ""}
+              {deadline !== DEADLINE ? "交付改为明早 " + timeLabel(deadline) + "。" : ""}
+              {!plan.makers ? "不再查看开发者社区。" : ""}
               {plan.frequency !== 1 ? "检查节奏改为" + cadence(plan.frequency) + "一次。" : ""}
             </p>
           )}

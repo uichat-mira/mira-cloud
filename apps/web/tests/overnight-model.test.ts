@@ -3,6 +3,8 @@ import {
   advance,
   changeFrequency,
   decide,
+  deadlineOf,
+  milestones,
   finish,
   isSession,
   nextCheck,
@@ -12,6 +14,18 @@ import {
   timeLabel,
   type Plan,
 } from "../src/features/work/overnight-model";
+
+import {
+  coverage,
+  deadlineFromText,
+  intervalFromText,
+  nightPlan,
+} from "../src/features/work/overnight-plan";
+import {
+  createDelegationDraft,
+  changeDocumentConfig,
+  acceptDocumentStage,
+} from "../src/features/work/delegation-document";
 
 const plan: Plan = { frequency: 1, subject: "AI 产品动态", makers: true, allowDraft: true };
 const morning = 33 * 60;
@@ -133,5 +147,71 @@ describe("overnight delegation fixture", () => {
     expect(isSession({ ...first, report: "delivered" })).toBe(false);
     expect(isSession({ ...first, checks: [] })).toBe(false);
     expect(isSession({ ...first, checks: [...first.checks, ...first.checks] })).toBe(false);
+  });
+});
+
+describe("editable overnight plan", () => {
+  it.each([
+    [1920, 1, 10, "07:00"],
+    [1920, 2, 5, "06:00"],
+    [1980, 3, 4, "07:00"],
+    [2040, 3, 4, "07:00"],
+    [2040, 1, 12, "09:00"],
+  ] as const)("delivers at %i with interval %i", (deadline, frequency, count, last) => {
+    const changed = { ...plan, deadline, frequency };
+    expect(coverage(frequency, deadline)).toEqual({ count, last: "明早 " + last });
+    const initial = start(changed);
+    expect(milestones(changed).slice(-2)).toEqual([deadline - 5, deadline]);
+    const ready = advance(initial, deadline - 5);
+    expect(ready.report).toBe("ready");
+    expect(ready.checks).toHaveLength(count);
+    expect(ready.checks.map((c) => timeLabel(c.at)).at(-1)).toBe(last);
+    expect(nextCheck(ready)).toBeNull();
+    const delivered = advance(ready);
+    expect(delivered.report).toBe("delivered");
+    expect(delivered.now).toBe(deadline);
+    expect(delivered.checks).toEqual(ready.checks);
+    expect(isSession(delivered)).toBe(true);
+    expect(isSession({ ...delivered, now: deadline + 1 })).toBe(false);
+    expect(isSession({ ...delivered, plan: { ...changed, deadline: deadline + 10 } })).toBe(false);
+    expect(advance(pause(initial), deadline + 500).checks.every((c) => c.kind === "skipped")).toBe(
+      true,
+    );
+    expect(decide(delivered, "approved")).toBe(delivered);
+  });
+
+  it("keeps frequency and morning deadline explicit without confusing the start or guessing at ambiguous times", () => {
+    expect(deadlineFromText("今晚22:00开始，明早八点交付")).toBe("08:00");
+    expect(deadlineFromText("今晚十点起，次日 10：00 交报告")).toBe("10:00");
+    expect(deadlineFromText("明早九点半")).toBe("pending");
+    expect(deadlineFromText("明早8点或9点")).toBe("pending");
+    expect(deadlineFromText("今晚22:00开始，每两小时一次")).toBeUndefined();
+    expect(intervalFromText("每隔两个小时看一次", true)).toBe("2h");
+    expect(intervalFromText("每3小时一次", true)).toBe("3h");
+    expect(intervalFromText("每12小时一次", true)).toBeUndefined();
+    expect(intervalFromText("每小时还是每两小时？", true)).toBeUndefined();
+  });
+
+  it("carries only the reviewed settings to the report and keeps the evidence for the chosen topic", () => {
+    let d = createDelegationDraft("overnight");
+    d = changeDocumentConfig(d, 0, "makers", false);
+    d = changeDocumentConfig(d, 0, "opensource", true);
+    d = changeDocumentConfig(d, 1, "deadline", "10:00");
+    d = changeDocumentConfig(d, 1, "frequency", "3h");
+    d = changeDocumentConfig(d, 2, "allowDraft", false);
+    for (const stage of [0, 1, 2] as const) d = acceptDocumentStage(d, stage);
+    expect(d.acceptedCount).toBe(3);
+    expect(d.stages[2].markdown).toContain("10:00");
+    const accepted = nightPlan(d);
+    if (!accepted) throw new Error("Missing reviewed plan");
+    expect(accepted).toMatchObject({ subject: "开源工具晨报", frequency: 3, deadline: 2040 });
+    const report = advance(start(accepted), deadlineOf(accepted));
+    expect(report.decision).toBe("none");
+    expect(report.checks[0]).toMatchObject({
+      source: "苇草 · 版本发布说明",
+      original: expect.stringContaining("本地索引"),
+      why: expect.stringContaining("检索服务"),
+    });
+    expect(advance(start({ ...plan, makers: false })).checks[0]?.source).toContain("折页");
   });
 });

@@ -1,0 +1,349 @@
+@import "./fonts/type.css";
+.desk,
+.desk-panel {
+  --night-serif: "Mira Song", var(--mira-font-serif);
+  --night-latin: "Mira Book", var(--mira-font-serif);
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 0.9375rem;
+  line-height: 1.64;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.desk {
+  background: rgb(var(--mira-color-surface-primary));
+  min-height: 100dvh;
+}
+.desk main:focus {
+  outline: none;
+}
+.desk svg {
+  flex-shrink: 0;
+  stroke-width: 1.7;
+}
+.desk button {
+  touch-action: manipulation;
+}
+.desk-row,
+.desk-tools,
+.desk-bar nav,
+.desk-brand,
+.desk nav button,
+.desk-tool,
+.desk-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.desk-row {
+  justify-content: space-between;
+  gap: 12px;
+}
+.desk-tool,
+.desk-kicker {
+  display: inline-flex;
+  gap: 6px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 0.875rem;
+}
+.desk-tool {
+  min-height: 44px;
+  justify-content: center;
+}
+.desk-tool svg,
+.desk-kicker svg {
+  width: 16px;
+  height: 16px;
+}
+.desk-kicker {
+  font-size: 0.8125rem;
+}
+.desk-kicker svg,
+.desk-tools .desk-tool svg:first-child {
+  color: rgb(var(--mira-color-primary));
+}
+.desk-bar {
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+  padding-top: env(safe-area-inset-top);
+}
+.desk-bar > div {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 77px;
+  width: min(91%, 1376px);
+  margin: auto;
+  gap: 12px;
+}
+.desk-brand {
+  justify-self: start;
+  font: 700 1.5rem/1.3 var(--night-latin);
+  letter-spacing: -0.06em;
+  word-spacing: 0.05em;
+  white-space: nowrap;
+  gap: 10px;
+  min-height: 44px;
+}
+.desk-brand i {
+  color: rgb(var(--mira-color-primary));
+}
+.desk-brand .workspace-brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+}
+.desk-bar nav {
+  gap: 36px;
+  align-self: stretch;
+}
+.desk nav button {
+  position: relative;
+  justify-content: center;
+  color: rgb(var(--mira-color-text-secondary));
+  min-height: 44px;
+}
+.desk nav button svg {
+  width: 18px;
+  height: 18px;
+}
+.desk-bar nav button {
+  height: 100%;
+}
+.desk nav button[aria-current],
+.desk-tool:hover,
+.desk-demo a:hover,
+.desk-demo button:hover {
+  color: rgb(var(--mira-color-primary-hover));
+}
+.desk-bar nav button[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: rgb(var(--mira-color-primary));
+}
+.desk-tools {
+  justify-self: end;
+  gap: 15px;
+}
+.desk-tools .desk-tool {
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+.desk-tools button:last-child {
+  background: radial-gradient(closest-side, rgb(var(--mira-color-primary-2)) 77%, transparent 80%);
+  color: rgb(var(--mira-color-primary-hover));
+  width: 44px;
+  height: 44px;
+  font: 500 1.1rem var(--night-latin);
+}
+.desk-bottom {
+  display: none;
+}
+.desk-page,
+.desk-error {
+  width: min(88%, 740px);
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.desk-page {
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+}
+.desk-sub {
+  min-height: 72px;
+  margin-bottom: 10px;
+}
+.desk-sub button {
+  padding-inline: 0;
+  font-weight: 400;
+}
+.desk-error {
+  color: rgb(var(--mira-color-danger-text));
+  padding: 16px 0;
+}
+.desk-panel {
+  padding: 1.25rem;
+  scrollbar-gutter: auto;
+}
+.desk-panel p {
+  line-height: 1.8;
+}
+.desk-input {
+  display: block;
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.8;
+  border-radius: var(--mira-radius-ui-control);
+  border: 1px solid rgb(var(--mira-color-border));
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.desk-demo > button,
+.desk-demo > a {
+  width: 100%;
+  min-height: 55px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  text-align: start;
+}
+.desk-demo svg {
+  width: 17px;
+  height: 17px;
+}
+.desk-demo > button svg:last-child {
+  margin-left: auto;
+}
+.desk-demo time {
+  font-family: var(--night-latin);
+  min-width: 48px;
+  color: rgb(var(--mira-color-primary-hover));
+}
+.desk-demo small,
+.desk-demo > p,
+.desk-demo > a {
+  font-size: 0.875rem;
+  color: rgb(var(--mira-color-text-secondary));
+}
+.desk-demo small,
+.desk-demo > p {
+  display: block;
+  margin: 0 0 12px;
+}
+.desk-sample {
+  padding-top: 15px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+}
+.desk-sample p {
+  margin-block: 12px;
+}
+[role="dialog"]:has(.desk-panel) {
+  background: rgb(var(--mira-color-surface-primary));
+}
+[role="dialog"]:has(.desk-panel) > header {
+  align-items: center;
+  padding-inline: 1.25rem;
+}
+[role="dialog"]:has(.desk-panel) > header [id] {
+  font:
+    600 1.25rem/1.4 "Mira Song",
+    var(--mira-font-serif);
+}
+[role="dialog"]:has(.desk-panel) > header button {
+  height: 44px;
+  width: 44px;
+  margin-right: -10px;
+}
+[role="dialog"]:has(.desk-panel) > footer button {
+  min-height: 46px;
+}
+[role="dialog"]:has(.desk-panel) > footer button:last-child {
+  flex: 1;
+}
+@media (max-width: 900px) {
+  .desk-bar nav {
+    gap: 20px;
+  }
+  .desk-bar > div {
+    width: 94%;
+  }
+  .desk-tools {
+    gap: 5px;
+  }
+  .desk-brand {
+    font-size: 1.3125rem;
+    gap: 7px;
+  }
+  .desk-brand .workspace-brand-logo {
+    width: 33px;
+    height: 33px;
+  }
+}
+@media (max-width: 700px) {
+  .desk-bar > div,
+  .desk-page,
+  .desk-error {
+    width: calc(100% - 40px);
+  }
+  .desk-bar > div {
+    grid-template-columns: 1fr auto;
+    min-height: 64px;
+    gap: 4px;
+  }
+  .desk-sub {
+    min-height: 56px;
+    margin-bottom: 5px;
+  }
+  .desk-bar nav {
+    display: none;
+  }
+  .desk-tools {
+    margin-right: -6px;
+  }
+  .desk-tools .desk-tool {
+    font-size: 0.75rem;
+    gap: 4px;
+  }
+  .desk-tools .desk-tool svg {
+    width: 14px;
+    height: 14px;
+  }
+  .desk-bottom {
+    display: flex;
+    position: fixed;
+    z-index: 5;
+    bottom: 0;
+    inset-inline: 0;
+    justify-content: space-around;
+    background: rgb(var(--mira-color-surface-primary) / 0.96);
+    backdrop-filter: blur(15px);
+    border-top: 1px solid rgb(var(--mira-color-border));
+    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+  }
+  .desk-bottom button {
+    flex: 1;
+    min-height: 49px;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.75rem;
+  }
+  .desk .desk-bottom button svg {
+    width: 20px;
+    height: 20px;
+  }
+  body > div:has(> [role="dialog"] .desk-panel) {
+    align-items: flex-end;
+    padding: 0;
+  }
+  [role="dialog"]:has(.desk-panel) {
+    border-radius: 20px 20px 0 0;
+    border: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    max-width: 100% !important;
+  }
+  [role="dialog"]:has(.desk-panel)::before {
+    content: "";
+    width: 32px;
+    height: 4px;
+    background: rgb(var(--mira-color-border));
+    margin: 10px auto 0;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 365px) {
+  .desk-bar > div,
+  .desk-page,
+  .desk-error {
+    width: calc(100% - 32px);
+  }
+  .desk-tools button:last-child {
+    display: none;
+  }
+  .desk-tools {
+    margin: 0;
+  }
+  .desk-brand {
+    font-size: 1.2rem;
+  }
+}
