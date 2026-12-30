@@ -14,7 +14,7 @@ jobs:
   deploy:
     name: Build exact prod commit on Tencent and verify production
     if: github.ref == 'refs/heads/prod'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: production
     env:
@@ -41,9 +41,20 @@ jobs:
             echo '::warning::PUBLIC_T5_PENDING_DNS: cloud.tomzlab.cn A record not yet direct to Tencent VPS'
             exit 0
           fi
+          expected="$RUNNER_TEMP/mira-cloud-$GITHUB_SHA.html"
+          test -s "$expected"
+          fetch_public() {
+            local code
+            code=$(curl -fsS --max-time 12 -o "$2" -w '%{http_code}' "https://cloud.tomzlab.cn$1") &&
+              test "$code" = 200
+          }
           for i in 1 2 3 4 5 6; do
-            if curl -fsS --max-time 12 https://cloud.tomzlab.cn/ | grep -Fq 'Mira Cloud' &&
-               curl -fsS --max-time 12 https://cloud.tomzlab.cn/api/v1/ready | grep -Fq '"status":"ready"'; then
+            if fetch_public / "$RUNNER_TEMP/public.html" &&
+               cmp -s "$expected" "$RUNNER_TEMP/public.html" &&
+               fetch_public /api/v1/health "$RUNNER_TEMP/health.json" &&
+               jq -e '.status == "alive"' "$RUNNER_TEMP/health.json" >/dev/null &&
+               fetch_public /api/v1/ready "$RUNNER_TEMP/ready.json" &&
+               jq -e '.status == "ready"' "$RUNNER_TEMP/ready.json" >/dev/null; then
               echo 'TX_PUBLIC_HTTPS_WEB_AND_API_T5=PASS'
               exit 0
             fi

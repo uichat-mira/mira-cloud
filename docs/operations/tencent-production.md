@@ -6,7 +6,7 @@
 
 - Production-only manual GitHub workflow: .github/workflows/tencent-prod-deploy.yml
 - Only Tencent Organization Secrets: TX_DEPLOY_HOST, TX_DEPLOY_USER, TX_DEPLOY_PASSWORD. Root password is never logged or copied into a file.
-- Trusted ED25519 SSH identity pinned to SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE, verified independently by OPS-027 at the Tencent console. Never bypass strict host-key checking.
+- Trusted ED25519 SSH identity pinned to SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE, verified independently by OPS-027 at the Tencent console. Both manual workflows use Ubuntu 24.04 and `scripts/mira-cloud-pin-tencent.sh` to require a single matching key before authentication. Never bypass strict host-key checking.
 - [Real read-only preflight](https://github.com/uichat-mira/mira-cloud/actions/runs/42975664061): verified root on VM-0-17-ubuntu, Ubuntu x86_64, Docker/Compose, existing host Caddy running, available loopback port 34170, approx. 3.6 GiB RAM and 58 GiB disk.
 - Existing Alibaba Cloud DEPLOY_* secrets are strictly excluded.
 
@@ -29,7 +29,7 @@ Follow the [two-branch release policy](../engineering/environment.md#promotion).
 3. Strictly verify the previously trusted SSH identity and root target. Actions checks the immutable `prod` SHA, archives **tracked Git files only** and sends the content-addressed source tarball to the VPS. Verify the tarball's SHA-256 on VPS before extracting and building the API Docker image and Web inside a Node container. Before upgrades, require a logical pg_dump of the existing DB into the private backup folder.
 4. Check the on-host release bundle's SHA-256 hashes, start PostgreSQL, apply versioned migrations through a fixed one-off container, start the API, then verify actual HTTP 200 for both /api/v1/health and /api/v1/ready on loopback.
 5. Only after API readiness, activate versioned Web and validate/reload host Caddy.
-6. Verify the deployed SHA, public HTTPS, `/api/v1/health` and `/api/v1/ready`. Record the deployment run, revision and T5 results. If public access cannot be checked, record it as pending.
+6. Verify the deployed SHA. The read-only preflight compares loopback HTTPS with the current release’s index. For public T5, fetch the exact build’s index over the pinned SSH connection and compare it byte-for-byte to the public HTTPS root. Require HTTP 200 for the root, `/api/v1/health` (alive) and `/api/v1/ready` (ready). Record the deployment run, revision and T5 results. If public access cannot be checked, record it as pending.
 7. Exercise the authorized flows that require production. Record expected and observed outcomes separately from infrastructure health. On failure, stop further rollout, assess recovery and verify the resulting live revision.
 
 ## Recovery and limitations
