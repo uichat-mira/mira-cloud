@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import DelegationPage from "../src/features/work/delegation-page";
@@ -136,8 +136,11 @@ it("marks direct overnight reviews on creation and restores without rewriting", 
   );
   const page = render(review);
   click("整理需求草稿");
+  // Drafting persists the session on a timer, then React renders the review.
+  await waitFor(() =>
+    expect(parseDelegationDraft(sessionStorage.getItem(nightDraftKey))?.detailedReview).toBe(true),
+  );
   await screen.findByRole("article", { name: "需求审阅画布" });
-  expect(parseDelegationDraft(sessionStorage.getItem(nightDraftKey))?.detailedReview).toBe(true);
   page.unmount();
   const writes = vi.spyOn(Storage.prototype, "setItem");
   render(review);

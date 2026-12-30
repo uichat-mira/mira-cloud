@@ -179,6 +179,9 @@ it("keeps the first stage in detailed review when returning from the desk", asyn
   await open();
   click("看看安排");
   click("逐阶段审阅与修订");
+  // Opening the shell starts a second lazy import for the review itself.
+  await act(() => vi.dynamicImportSettled());
+  await screen.findByRole("main");
   await act(() => vi.dynamicImportSettled());
   await screen.findByRole("article", { name: "需求审阅画布" });
   cleanup();
