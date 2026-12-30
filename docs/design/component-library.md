@@ -87,4 +87,4 @@ A display label must preserve all factual distinctions owned by the backing doma
 
 ## 7. Current state and approval boundary
 
-The repository contains the real React Web shell consuming Cloud-owned MiraDesign Foundation, Core and Advanced / Content assets, plus the older HTML mock prototype. Workspace navigation and `ConnectionPanel` now consume MiraDesign primitives instead of carrying a parallel shell/component implementation. This catalog does not imply real Agent tasks, OAuth or Cloud Pi execution. `dev` and `test` have **no servers**; deployment reality remains owned by the environment/deployment contracts.
+The repository contains the real React Web shell consuming Cloud-owned MiraDesign Foundation, Core and Advanced / Content assets, plus the older HTML mock prototype. Workspace navigation and `ConnectionPanel` now consume MiraDesign primitives instead of carrying a parallel shell/component implementation. This catalog does not imply real Agent tasks, OAuth or Cloud Pi execution. For release branches and verification requirements, see the [environment contract](../engineering/environment.md).

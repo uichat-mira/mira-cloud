@@ -37,17 +37,17 @@ Mira Cloud is **publicly available under the [MIT License](LICENSE)**. Contribut
 
 ## Repository governance and environment reality
 
-The working source branch is **`dev`**; ordinary design changes flow through `feat/*` PRs and deliberate `dev → test → prod` source promotions. `main` is a retained bootstrap/history branch and **never means production**. A **prod-only Tencent deployment path** is configured, but source state alone does not prove the deployed version or runtime health. **`dev` and `test` have no configured servers**; do not add fake deployment URLs or claim T4/T5 evidence.
+Mira Cloud releases through **`dev → prod`**. Open feature PRs against `dev`. Once review and required checks pass on the integrated revision, immediately promote it by PR to `prod`. There is no hosted development server or intermediate release branch. See the [repository exception and current workflow limitation](docs/engineering/environment.md).
 
-Source validation has three layers: `node scripts/check-docs.mjs` (the `Docs Contract` job) and `pnpm check` (the Node 24 workspace tooling and T1 `Engineering Checks` job). Both are aggregated by the `Mira Gate` status. They validate documentation, source configuration and unit-level tooling only, not Agent functionality or deployment. See [environment and promotion contract](docs/engineering/environment.md) and the [organization environment model](https://github.com/uichat-mira/.github/blob/main/docs/engineering/environment-model.md).
+Mira Gate checks the documentation, workspace, PostgreSQL integration and production package. Only the [explicit Tencent deployment](docs/operations/tencent-production.md) can put a production revision online. Verify its health and production-only behavior against the deployed SHA.
 
-**Public, MIT-licensed:** see [LICENSE](LICENSE). GitHub default branch is `dev`. GitHub-native **`prod` branch protection is active**: PR required, at least one approving review, successful `Mira Gate` required with up-to-date branch, stale reviews dismissed, conversations resolved, administrator enforcement, no force pushes or deletion. This does not imply production deployment.
+Keep `prod` protected. Require a PR, at least one approving review, a passing `Mira Gate` on an up-to-date branch and resolution of review conversations. Dismiss stale approvals, enforce the policy for administrators and disallow force pushes and deletion. Verify the effective settings before release.
 
 ## Repository automation (limited scope)
 
 - **OpenCode paid Worker:** [Mira External Worker](.github/workflows/mira-external-worker.yml) is a thin caller of an immutable [Organization reusable workflow](https://github.com/uichat-mira/.github/blob/main/.github/workflows/mira-external-worker.yml). It runs **only** when a repository maintainer with verified write access explicitly comments `/worker run` on an eligible open Issue, or manually dispatches that Issue from the default `dev` branch. One Issue is serialized at a time; Worker proposes a **Draft PR into dev**, not a merge or release. The run needs the private Actions secret `AI_PROVIDER_OPENCODE_GO_KEY` to be accessible to this repository. The existence of an org secret grant is **not verified** by committing this workflow. Do not invoke a paid run merely to test enrollment.
 - **CodeRabbit:** Already installed at the Organization level and has posted on [this repository's PR #6](https://github.com/uichat-mira/mira-cloud/pull/6). Inherited Organization settings are retained; no repository override or duplicate review workflow is necessary. On the current Free plan, complete reviews can be rate-limited or limited to summaries. CodeRabbit is **advisory**, not Mira Gate or acceptance authority. See the [Organization CodeRabbit integration](https://github.com/uichat-mira/.github/blob/main/ai-review/providers/coderabbit.md).
-- **prod source guard:** The [Mira Gate](.github/workflows/mira-gate.yml) checks that a PR into `prod` originates from this repository's `test` branch. **GitHub-native `prod` branch protection is also enabled** and enforces PR approval plus passing `Mira Gate` for merge. The original private-repo 403 is historical; changing to Public enabled protection. No production service is deployed.
+- **Production source guard.** The [workflow](.github/workflows/mira-gate.yml) still requires `test` as the PR source. This blocks the approved `dev → prod` route until the guard is aligned. See the [promotion contract](docs/engineering/environment.md#promotion).
 
 No other agent, review provider, server, environment or deployment automation is connected by this change.
 
@@ -141,7 +141,7 @@ pnpm --filter @mira-cloud/api db:migrate
 pnpm --filter @mira-cloud/api test:integration
 ```
 
-CI test credentials are ephemeral only. No hosted dev/test database, production database, open 5432 port, production volume, deploy workflow or promotion is configured by this card.
+CI test credentials are ephemeral only. No hosted development database, production database, open 5432 port, production volume, deploy workflow or promotion is configured by this card.
 
 ## Live local Web → API → PostgreSQL status (AGT-045)
 
