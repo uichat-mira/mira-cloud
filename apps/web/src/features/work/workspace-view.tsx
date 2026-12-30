@@ -29,12 +29,13 @@ const DelegationReviewLab = lazy(() => import("./delegation-review-lab"));
 export function WorkspaceShell() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
+  const pathname = location.pathname.replace(/\/+$/, "") || "/";
   const navigate = useNavigate();
   const scenario = parsePreviewScenario(params.get("scenario"));
   const to: PreviewLink = (path) =>
     scenario === "active" ? path : withPreviewParam(path, "scenario", scenario);
   const openDelegation = () =>
-    navigate(to("/new"), { state: { returnTo: location.pathname + location.search } });
+    navigate(to("/new"), { state: { returnTo: pathname + location.search } });
 
   const changeScenario = (next: PreviewScenario) => {
     const updated = new URLSearchParams(params);
@@ -45,10 +46,10 @@ export function WorkspaceShell() {
 
   const decisions = useDecisions(scenario === "active");
 
-  const detail = detailRoute(location.pathname, params.get("view"), scenario);
-  const contextTitle = getContextTitle(location.pathname, scenario, detail);
-  const navigation = workspaceNavigation(location.pathname, to, openDelegation, decisions.tasks);
-  const debug = !!detail || ["/", "/attention", "/tasks", "/artifacts"].includes(location.pathname);
+  const detail = detailRoute(pathname, params.get("view"), scenario);
+  const contextTitle = getContextTitle(pathname, scenario, detail);
+  const navigation = workspaceNavigation(pathname, to, openDelegation, decisions.tasks);
+  const debug = !!detail || ["/", "/attention", "/tasks", "/artifacts"].includes(pathname);
   return (
     <WorkspaceShellFrame
       brand={
@@ -139,7 +140,7 @@ export function WorkspaceShell() {
       )}
       <PreviewDebugBall
         scope={debug ? "work-fixtures" : null}
-        contextKey={location.pathname}
+        contextKey={pathname}
         title="工作原型调试"
       >
         {(close) => (

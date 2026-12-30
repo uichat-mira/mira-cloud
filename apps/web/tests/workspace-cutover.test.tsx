@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
@@ -59,6 +59,7 @@ describe("AGT-054 Work workspace migration", () => {
 
     for (const path of paths) {
       const page = renderWorkspace(path);
+      await act(() => vi.dynamicImportSettled());
       const canvas = document.getElementById("main-content");
       expect(canvas, path).toHaveClass("workspace-content");
       await waitFor(() =>

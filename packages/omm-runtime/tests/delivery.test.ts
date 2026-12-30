@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
+import type { Wake } from "@earendil-works/pi-durable";
 import { openPrivateSpace } from "../src/space.ts";
 
 const evening = Date.parse("2026-12-30T21:50:00+08:00");
@@ -24,8 +25,9 @@ async function fixture(t: TestContext) {
   });
   return {
     clock,
-    async open(key = "a") {
+    async open(key = "a", onWake?: (wake: Wake) => void) {
       const space = await openPrivateSpace(directory, key, {
+        ...(onWake && { onWake }),
         now: () => clock.now,
         onReport: (error) => errors.push(error),
       });
@@ -171,4 +173,46 @@ test("Pi wakes an open space without a host polling or manually advancing the cl
     await space.close();
     await rm(directory, { recursive: true });
   }
+});
+
+test("host wakes only the due space, records a late reopen and resumes the next deadline", async (t) => {
+  const { clock, open, close } = await fixture(t);
+  const alarms = new Map<string, Wake>();
+  const connect = (key: string) => open(key, (wake) => alarms.set(key, wake));
+  const later = dueAt + 60_000;
+  for (const [key, at] of [
+    ["alice", dueAt],
+    ["bob", later],
+  ] as const) {
+    const space = await connect(key);
+    await space.schedule({ occurrence, dueAt: at });
+    await space.prepare(occurrence, key);
+    await t.waitFor(() => assert.deepEqual(alarms.get(key), { active: false, at }));
+    await close(space);
+  }
+
+  clock.now = dueAt + 5_000;
+  const due = [...alarms].filter(([, wake]) => wake.at !== undefined && wake.at <= clock.now);
+  assert.deepEqual(
+    due.map(([key]) => key),
+    ["alice"],
+  );
+  const alice = await connect(due[0]![0]);
+  await t.waitFor(async () => {
+    assert.deepEqual(await alice.read(occurrence), {
+      dueAt,
+      deliveredAt: clock.now,
+      body: "alice",
+      status: "delivered",
+    });
+    assert.deepEqual(alarms.get("alice"), { active: false });
+  });
+  await close(alice);
+
+  const bob = await connect("bob");
+  assert.equal((await bob.read(occurrence))?.body, null);
+  await t.waitFor(() => assert.deepEqual(bob.wake(), { active: false, at: later }));
+  clock.now = later;
+  bob.resume();
+  await t.waitFor(async () => assert.equal((await bob.read(occurrence))?.body, "bob"));
 });

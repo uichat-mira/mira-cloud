@@ -10,7 +10,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { Milkdown, MilkdownProvider, useEditor } from "@milkdown/react";
-import { useCallback, useEffect, useRef } from "react";
+import { type Ref, useCallback, useEffect, useImperativeHandle, useRef } from "react";
 import {
   createReviewAnchorPlugin,
   reviewAnchorKey,
@@ -18,12 +18,15 @@ import {
   type TextReviewAnchor,
 } from "./delegation-review-poc";
 
+export type ReviewDocumentHandle = { flush: () => boolean };
+
 type DelegationReviewDocumentProps = {
+  editorRef?: Ref<ReviewDocumentHandle>;
   markdown: string;
   editable: boolean;
   anchors: readonly TextReviewAnchor[];
   version: ReviewVersion;
-  onChange: (markdown: string) => void;
+  onChange: (markdown: string) => boolean;
   onSelection: (anchor: TextReviewAnchor) => void;
   onSelectionCleared: () => void;
   onAnchorsChange: (anchors: TextReviewAnchor[]) => void;
@@ -39,6 +42,7 @@ function sameAnchors(a: readonly TextReviewAnchor[], b: readonly TextReviewAncho
 }
 
 function ReviewEditor({
+  editorRef,
   markdown,
   editable,
   anchors,
@@ -52,6 +56,7 @@ function ReviewEditor({
 }: DelegationReviewDocumentProps) {
   const crepeRef = useRef<CrepeBuilder | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  const syncedDoc = useRef<EditorView["state"]["doc"] | null>(null);
   const selectingRef = useRef(false);
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialMarkdownRef = useRef(markdown);
@@ -76,6 +81,21 @@ function ReviewEditor({
   };
   versionRef.current = version;
   editableRef.current = editable;
+
+  // Milkdown debounces updates. Done must drain the same document and anchor
+  // snapshot before React swaps the editable view for the read-only one.
+  const flush = useCallback(() => {
+    const view = viewRef.current;
+    const crepe = crepeRef.current;
+    if (!view || !crepe || view.isDestroyed || !editableRef.current || view.composing) return false;
+    const { state } = view;
+    if (state.doc === syncedDoc.current) return true;
+    if (!callbacksRef.current.onChange(crepe.getMarkdown())) return false;
+    callbacksRef.current.onAnchorsChange(reviewAnchorKey.getState(state)?.anchors ?? []);
+    syncedDoc.current = state.doc;
+    return true;
+  }, []);
+  useImperativeHandle(editorRef, () => ({ flush }), [flush]);
 
   // A readonly ProseMirror selection can lag behind the native browser selection.
   // Use only a live DOM selection to offer a *new* annotation; never resurrect a
@@ -231,19 +251,14 @@ function ReviewEditor({
       listener.mounted((ctx) => {
         const view = ctx.get(editorViewCtx);
         viewRef.current = view;
+        syncedDoc.current = view.state.doc;
         callbacksRef.current.onReady(view);
         const loaded = reviewAnchorKey.getState(view.state)?.anchors ?? [];
         if (!sameAnchors(loaded, initialAnchorsRef.current))
           callbacksRef.current.onAnchorsChange(loaded);
       });
-      listener.updated((ctx, doc, previous) => {
-        if (previous && !previous.eq(doc)) {
-          const view = ctx.get(editorViewCtx);
-          callbacksRef.current.onAnchorsChange(reviewAnchorKey.getState(view.state)?.anchors ?? []);
-        }
-      });
-      listener.markdownUpdated((_ctx, value, previous) => {
-        if (value !== previous && editableRef.current) callbacksRef.current.onChange(value);
+      listener.updated(() => {
+        flush();
       });
       listener.selectionUpdated(() => {
         // Preserves the selected range even if a subsequent toolbar click moves focus.

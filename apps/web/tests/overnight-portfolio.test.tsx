@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { PrototypeApp } from "../src/pages/workspace";
@@ -179,6 +179,7 @@ it("keeps the first stage in detailed review when returning from the desk", asyn
   await open();
   click("看看安排");
   click("逐阶段审阅与修订");
+  await act(() => vi.dynamicImportSettled());
   await screen.findByRole("article", { name: "需求审阅画布" });
   cleanup();
   await open();

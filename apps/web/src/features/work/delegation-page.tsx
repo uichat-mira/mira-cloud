@@ -31,6 +31,7 @@ import { findPreviewArtifact, parsePreviewScenario } from "./fixture-data";
 import { createFixtureRevisionProposal, revisionPreviewLines } from "./delegation-revision-fixture";
 import type { RevisionCandidate } from "./delegation-revision-poc";
 import {
+  MAX_DOCUMENT_LENGTH,
   type DelegationDraft,
   stageReady,
   acceptDocumentStage,
@@ -50,6 +51,8 @@ import {
   type DelegationScenarioId,
   type DelegationStage,
 } from "./delegation-fixtures";
+
+import type { ReviewDocumentHandle } from "./delegation-review-document";
 
 const DelegationReviewDocument = lazy(() => import("./delegation-review-document"));
 const DelegationDiffReview = lazy(() => import("./delegation-diff-review"));
@@ -305,6 +308,7 @@ function DelegationReview({
     },
     [],
   );
+  const editorRef = useRef<ReviewDocumentHandle>(null);
   const [editingBody, setEditingBody] = useState(false);
   const [providerEpoch, setProviderEpoch] = useState(0);
   const demoFinished =
@@ -320,7 +324,7 @@ function DelegationReview({
   const previewing = streaming || preparingRevision || candidate !== null;
   const readOnly = previewing || historical;
   const canReviewStage = (index: number) =>
-    index <= acceptedCount && !previewing && draft.editingHistorical === null;
+    index <= acceptedCount && !previewing && !editingBody && draft.editingHistorical === null;
   const notes = useReviewNotes({
     draft,
     stage,
@@ -810,6 +814,7 @@ function DelegationReview({
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingBody && !editorRef.current?.flush()) return;
                     notes.resetSelection();
                     setEditingBody(!editingBody);
                   }}
@@ -842,14 +847,21 @@ function DelegationReview({
                         "-" +
                         historical)
                   }
+                  editorRef={editorRef}
                   markdown={renderedBody}
                   editable={editingBody && !readOnly}
                   {...notes.editor}
                   version={{ stage, revision: candidate?.preview.revision ?? record.revision }}
-                  onChange={(value) =>
-                    !candidate &&
-                    setDraft((previous) => changeDocumentMarkdown(previous, stage, value))
-                  }
+                  onChange={(value) => {
+                    if (candidate) return false;
+                    if (value.length > MAX_DOCUMENT_LENGTH) {
+                      setSaveError(`正文超过 ${MAX_DOCUMENT_LENGTH} 字符，请缩短后再完成编辑。`);
+                      return false;
+                    }
+                    setSaveError("");
+                    setDraft((previous) => changeDocumentMarkdown(previous, stage, value));
+                    return true;
+                  }}
                 />
                 <SelectionAction notes={notes} />
               </div>
@@ -878,6 +890,7 @@ function DelegationReview({
                   <button
                     type="button"
                     onClick={() => {
+                      if (editingBody && !editorRef.current?.flush()) return;
                       setDraft((previous) => alignDocumentAgreement(previous, stage));
                       setEditingBody(false);
                     }}

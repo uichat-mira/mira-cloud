@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import DelegationPage from "../src/features/work/delegation-page";
@@ -96,6 +96,7 @@ describe("review to private workbench", () => {
   it("restores an exact excerpt after closing the editor and reloading", async () => {
     sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(createDelegationDraft()));
     const page = enter();
+    await act(() => vi.dynamicImportSettled());
     await screen.findByText(/研究重点：模型、产品与开源/);
     const editor = document.querySelector(".delegation-review-editor")!;
     const paragraph = editor.querySelector(".ProseMirror p")!;

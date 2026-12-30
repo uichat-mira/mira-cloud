@@ -14,6 +14,8 @@ import {
   type DelegationStage,
 } from "./delegation-fixtures";
 
+export const MAX_DOCUMENT_LENGTH = 20_000;
+
 // One prototype document owns both editable prose and every JSON UI bound field.
 // The renderer receives a projection; it is not a second source of business truth.
 const configSchema = z.record(z.string(), z.union([z.string(), z.boolean()]));
@@ -186,9 +188,9 @@ export function parseDelegationDraft(raw: string | null): DelegationDraft | null
           entry.history.length > 60 ||
           (entry.reviewHistory?.length ?? 0) > 60 ||
           entry.reviewHistory?.some(
-            (item) => item.revision > entry.revision || item.markdown.length > 20000,
+            (item) => item.revision > entry.revision || item.markdown.length > MAX_DOCUMENT_LENGTH,
           ) ||
-          entry.markdown.length > 20000,
+          entry.markdown.length > MAX_DOCUMENT_LENGTH,
       )
     )
       return null;
@@ -226,7 +228,7 @@ export function changeDocumentMarkdown(
   markdown: string,
 ): DelegationDraft {
   const current = draft.stages[stage];
-  if (markdown === current.markdown || markdown.length > 20000) return draft;
+  if (markdown === current.markdown || markdown.length > MAX_DOCUMENT_LENGTH) return draft;
   if (stage < draft.acceptedCount && draft.editingHistorical !== stage) return draft;
   const stages = [...draft.stages] as DelegationDraft["stages"];
   stages[stage] = {

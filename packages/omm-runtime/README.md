@@ -4,6 +4,8 @@ Node.js 24 独立模块。Pi Durable、Pi AI、Pi Schema 和 Chord 锁定在 1.1
 
 从仓库根目录运行 `pnpm --filter @mira-cloud/omm-runtime check`。测试用临时目录，覆盖上海时间 21:50 登记、次日 08:55 备稿和 09:00 私人交付。另用真实时钟验证 Pi 到点唤醒。
 
+[首版技术基线](../../docs/architecture/omm-private-space-and-wake.md)说明空间归属、唤醒索引和恢复顺序。错峰唤醒测试使用内存闹钟，不依赖外部服务。
+
 ## 宿主调用
 
 - 由可信宿主传入私有数据目录和已解析的空间键。每个空间独占一个 SQLite 文件，同一时间只能有一个可写实例。此处不处理登录和授权。
