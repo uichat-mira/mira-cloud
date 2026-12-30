@@ -22,7 +22,7 @@ cloud.tomzlab.cn → existing host Caddy TLS → React dist directory and /api r
 
 ## Releasing and acceptance
 
-Follow the [two-branch release policy](../engineering/environment.md#promotion). The current `test`-only source guard blocks direct promotion. Resolve the guard mismatch before releasing and preserve branch protection.
+Follow the [two-branch release policy](../engineering/environment.md#promotion). Confirm that the production PR comes from this repository’s `dev` branch and that the Prod Promotion Route job succeeded.
 
 1. After integration checks pass, immediately open the `dev → prod` PR. Review the full diff and require approval, Docs Contract, Engineering Checks, PostgreSQL Integration, Production Package and Mira Gate. Verify the promoted `prod` SHA.
 2. Once the release is approved, immediately run [Deploy Mira Cloud to Tencent VPS](../../.github/workflows/tencent-prod-deploy.yml) manually on `prod`. Ordinary pushes do not deploy.

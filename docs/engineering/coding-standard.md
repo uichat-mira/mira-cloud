@@ -69,7 +69,7 @@
 
 ## 8. 部署和文档责任
 
-- 本仓库的正式发布链路只有 **`dev → prod`**。临时功能分支通过 PR 合入 `dev`，核对集成版本和完整差异。评审及必要检查通过后立即发起 `dev → prod` 晋级，不设 `test` 中转。组织模型例外和当前门禁差异见[环境合同](environment.md)。
+- 本仓库的正式发布链路只有 **`dev → prod`**。临时功能分支通过 PR 合入 `dev`，核对集成版本和完整差异。评审及必要检查通过后立即发起 `dev → prod` 晋级，不设 `test` 中转。组织模型例外和来源校验规则见[环境合同](environment.md)。
 - 晋级后按[腾讯云发布手册](../operations/tencent-production.md)显式部署已审核的 `prod` 版本，保留备份与回滚路径。需要真实线上环境的业务在授权范围内验证，分别记录部署版本、健康检查、业务结果和未验证项。
 - 不为开发分支虚设服务器、域名、凭据或 GitHub Deployment Environments。Cloud Pi 和 Cloud Auth 的部署归各自仓库管理。
 - 单一事实来源：变更协议在实际 Owner 仓库/Issue，通用治理在组织仓库，Mira Cloud 的当前技术方向在 ADR-003，实施细则在本文件，部署真实状态取自 workflow/runtime。

@@ -37,7 +37,7 @@ Mira Cloud is **publicly available under the [MIT License](LICENSE)**. Contribut
 
 ## Repository governance and environment reality
 
-Mira Cloud releases through **`dev → prod`**. Open feature PRs against `dev`. Once review and required checks pass on the integrated revision, immediately promote it by PR to `prod`. There is no hosted development server or intermediate release branch. See the [repository exception and current workflow limitation](docs/engineering/environment.md).
+Mira Cloud releases through **`dev → prod`**. Open feature PRs against `dev`. Once review and required checks pass on the integrated revision, immediately promote it by PR to `prod`. There is no hosted development server or intermediate release branch. See the [repository release policy](docs/engineering/environment.md).
 
 Mira Gate checks the documentation, workspace, PostgreSQL integration and production package. Only the [explicit Tencent deployment](docs/operations/tencent-production.md) can put a production revision online. Verify its health and production-only behavior against the deployed SHA.
 
@@ -47,7 +47,7 @@ Keep `prod` protected. Require a PR, at least one approving review, a passing `M
 
 - **OpenCode paid Worker:** [Mira External Worker](.github/workflows/mira-external-worker.yml) is a thin caller of an immutable [Organization reusable workflow](https://github.com/uichat-mira/.github/blob/main/.github/workflows/mira-external-worker.yml). It runs **only** when a repository maintainer with verified write access explicitly comments `/worker run` on an eligible open Issue, or manually dispatches that Issue from the default `dev` branch. One Issue is serialized at a time; Worker proposes a **Draft PR into dev**, not a merge or release. The run needs the private Actions secret `AI_PROVIDER_OPENCODE_GO_KEY` to be accessible to this repository. The existence of an org secret grant is **not verified** by committing this workflow. Do not invoke a paid run merely to test enrollment.
 - **CodeRabbit:** Already installed at the Organization level and has posted on [this repository's PR #6](https://github.com/uichat-mira/mira-cloud/pull/6). Inherited Organization settings are retained; no repository override or duplicate review workflow is necessary. On the current Free plan, complete reviews can be rate-limited or limited to summaries. CodeRabbit is **advisory**, not Mira Gate or acceptance authority. See the [Organization CodeRabbit integration](https://github.com/uichat-mira/.github/blob/main/ai-review/providers/coderabbit.md).
-- **Production source guard.** The [workflow](.github/workflows/mira-gate.yml) still requires `test` as the PR source. This blocks the approved `dev → prod` route until the guard is aligned. See the [promotion contract](docs/engineering/environment.md#promotion).
+- **Production source guard.** The [workflow](.github/workflows/mira-gate.yml) requires `prod` PRs to originate from this repository’s `dev` branch. See the [promotion contract](docs/engineering/environment.md#promotion).
 
 No other agent, review provider, server, environment or deployment automation is connected by this change.
 
