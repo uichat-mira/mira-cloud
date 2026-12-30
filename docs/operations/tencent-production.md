@@ -6,7 +6,7 @@
 
 - Production-only manual GitHub workflow: .github/workflows/tencent-prod-deploy.yml
 - Only Tencent Organization Secrets: TX_DEPLOY_HOST, TX_DEPLOY_USER, TX_DEPLOY_PASSWORD. Root password is never logged or copied into a file.
-- Trusted ED25519 SSH identity pinned to SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE, verified independently by OPS-027 at the Tencent console. Never bypass strict host-key checking.
+- Trusted ED25519 SSH identity pinned to SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE, verified independently by OPS-027 at the Tencent console. Both manual workflows use Ubuntu 24.04 and `scripts/mira-cloud-pin-tencent.sh` to require a single matching key before authentication. Never bypass strict host-key checking.
 - [Real read-only preflight](https://github.com/uichat-mira/mira-cloud/actions/runs/42975664061): verified root on VM-0-17-ubuntu, Ubuntu x86_64, Docker/Compose, existing host Caddy running, available loopback port 34170, approx. 3.6 GiB RAM and 58 GiB disk.
 - Existing Alibaba Cloud DEPLOY_* secrets are strictly excluded.
 

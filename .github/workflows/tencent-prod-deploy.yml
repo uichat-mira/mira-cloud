@@ -14,7 +14,7 @@ jobs:
   deploy:
     name: Build exact prod commit on Tencent and verify production
     if: github.ref == 'refs/heads/prod'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: production
     env:

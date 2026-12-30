@@ -18,16 +18,7 @@ test "$TX_DEPLOY_USER" = root || {
 sudo apt-get update -qq >/dev/null
 sudo apt-get install -y -qq sshpass >/dev/null
 known="$RUNNER_TEMP/mira-cloud-tx-known"
-ssh-keyscan -T 12 -p 22 -t ed25519 "$TX_DEPLOY_HOST" 2>/dev/null > "$known"
-test -s "$known"
-test "$(wc -l < "$known" | tr -d ' ')" -eq 1
-expected='SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE'
-actual="$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')"
-test "$actual" = "$expected" || {
-  echo 'TX_SSH_HOST_IDENTITY_MISMATCH; refusing connection' >&2
-  exit 1
-}
-chmod 600 "$known"
+bash scripts/mira-cloud-pin-tencent.sh "$known"
 echo 'TX_DEPLOY_HOST_KEY_PIN=VERIFIED'
 
 ssh_args=(-o StrictHostKeyChecking=yes
