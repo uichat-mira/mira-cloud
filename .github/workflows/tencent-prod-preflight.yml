@@ -77,9 +77,12 @@ jobs:
           printf 'TX_LISTEN_PORTS='
           ss -ltnH | awk '{n=split($4,a,":");print a[n]}' | sort -nu | paste -sd ',' -
           echo 'TX_CADDY_LOCAL_TLS_BEGIN'
-          if curl --resolve cloud.tomzlab.cn:443:127.0.0.1 -kfsS \
-              --connect-timeout 3 --max-time 8 https://cloud.tomzlab.cn/ \
-              | grep -Fq 'Mira Cloud'; then
+          current=/srv/www/cloud.tomzlab.cn/current/index.html
+          if test -s "$current" && (
+            set -o pipefail
+            curl --noproxy '*' --resolve cloud.tomzlab.cn:443:127.0.0.1 -kfsS \
+              --connect-timeout 3 --max-time 8 https://cloud.tomzlab.cn/ | cmp -s - "$current"
+          ); then
             echo 'TX_CADDY_LOCAL_TLS_WEB=PASS'
           else
             echo 'TX_CADDY_LOCAL_TLS_WEB=FAIL'

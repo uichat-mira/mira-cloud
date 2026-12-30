@@ -29,7 +29,7 @@ Follow the [two-branch release policy](../engineering/environment.md#promotion).
 3. Strictly verify the previously trusted SSH identity and root target. Actions checks the immutable `prod` SHA, archives **tracked Git files only** and sends the content-addressed source tarball to the VPS. Verify the tarball's SHA-256 on VPS before extracting and building the API Docker image and Web inside a Node container. Before upgrades, require a logical pg_dump of the existing DB into the private backup folder.
 4. Check the on-host release bundle's SHA-256 hashes, start PostgreSQL, apply versioned migrations through a fixed one-off container, start the API, then verify actual HTTP 200 for both /api/v1/health and /api/v1/ready on loopback.
 5. Only after API readiness, activate versioned Web and validate/reload host Caddy.
-6. Verify the deployed SHA, public HTTPS, `/api/v1/health` and `/api/v1/ready`. Record the deployment run, revision and T5 results. If public access cannot be checked, record it as pending.
+6. Verify the deployed SHA. The read-only preflight compares loopback HTTPS with the current release’s index. For public T5, fetch the exact build’s index over the pinned SSH connection and compare it byte-for-byte to the public HTTPS root. Require HTTP 200 for the root, `/api/v1/health` (alive) and `/api/v1/ready` (ready). Record the deployment run, revision and T5 results. If public access cannot be checked, record it as pending.
 7. Exercise the authorized flows that require production. Record expected and observed outcomes separately from infrastructure health. On failure, stop further rollout, assess recovery and verify the resulting live revision.
 
 ## Recovery and limitations

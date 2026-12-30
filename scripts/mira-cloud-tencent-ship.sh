@@ -122,3 +122,9 @@ echo 'TX_ON_HOST_RELEASE_BUNDLE_READY=PASS'
 bash "$bundle/activate.sh" "$sha"
 REMOTE
 echo 'TX_PRODUCTION_ACTIVATION_EXIT=0'
+
+# Keep the exact on-host build as the reference, independent of the public route.
+sshpass -e scp -P 22 "${ssh_args[@]}" \
+  "$remote:/opt/mira-cloud/staging/$sha/source/apps/web/dist/index.html" \
+  "$RUNNER_TEMP/mira-cloud-$sha.html"
+test -s "$RUNNER_TEMP/mira-cloud-$sha.html"
