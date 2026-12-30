@@ -1,0 +1,59 @@
+.workbench-decision {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 24px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+  font-size: 14px;
+  color: rgb(var(--mira-color-text-primary));
+  overflow-wrap: anywhere;
+}
+
+.workbench-decision h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.workbench-decision blockquote {
+  border-inline-start: 2px solid rgb(var(--mira-color-border));
+  padding-inline-start: 14px;
+}
+
+.workbench-decision-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.workbench-decision-actions span,
+.workbench-decision small,
+.workbench-execution {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+}
+
+.workbench-execution {
+  padding-block: 16px;
+  display: grid;
+  gap: 8px;
+}
+
+.workbench-execution a {
+  text-decoration: underline;
+}
+
+.workbench-decision .workbench-zone-heading a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.workbench-execution-details[open] .show-run,
+.workbench-execution-details:not([open]) .hide-run {
+  display: none;
+}

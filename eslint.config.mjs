@@ -10,6 +10,7 @@ export default tseslint.config(
       "coverage/**",
       "dist/**",
       "**/dist/**",
+      "apps/web/dist-demo/**",
       "**/src/theme/mira-design/upstream/**",
       "**/src/theme/mira-design/themes.generated.ts",
       "prototypes/**",

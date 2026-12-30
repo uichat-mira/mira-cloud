@@ -70,6 +70,8 @@ application JavaScript.
 
 ## Direct dependencies
 
+The list below records the original migration. The OMM prototype now pins Crepe, React and Kit together at 7.22.0 for list round-tripping. The review editor imports Kit directly.
+
 AGT-049 adds only packages imported by the migrated Cloud source:
 
 - `@radix-ui/react-select@2.3.1`
@@ -84,8 +86,7 @@ AGT-049 adds only packages imported by the migrated Cloud source:
 - `@milkdown/react@7.21.2`
 
 Desktop also declares `mermaid`, `@mermaid-js/parser`, and `@milkdown/kit` directly.
-Cloud does not: the migrated source does not import them, and typecheck/build remain valid
-without those direct declarations.
+The original Cloud migration did not require these direct declarations.
 
 ## Bundle evidence
 

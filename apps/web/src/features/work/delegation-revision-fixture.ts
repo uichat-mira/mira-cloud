@@ -1,12 +1,18 @@
+import { revisionNote } from "./overnight-plan";
 import type { DelegationDraft } from "./delegation-document";
-import { delegationScenarios, type DelegationStage } from "./delegation-fixtures";
-import type { RevisionProposal } from "./delegation-revision-poc";
+import {
+  delegationScenarios,
+  delegationSummary,
+  type DelegationStage,
+} from "./delegation-fixtures";
+import type { RevisionCandidate, RevisionProposal } from "./delegation-revision-poc";
 
 // Deliberately pre-authored changes, not natural-language understanding.
 // The fixture leaves safety and notification preferences untouched; this is a
 // demo-selection rule, not the proposal engine's authorization boundary.
 const FIXTURE_UNCHANGED_FIELDS = new Set([
   "externalActions",
+  "allowDraft",
   "booking",
   "outreach",
   "askOnDecisions",
@@ -28,7 +34,7 @@ export function createFixtureRevisionProposal(
   ) {
     operations.push({
       kind: "replace-description",
-      text: description + "\n\n这是一段预设演示修订：先核实资料来源，区分已知事实和待确认的事项。",
+      text: description + "\n\n" + revisionNote,
     });
   }
 
@@ -39,12 +45,13 @@ export function createFixtureRevisionProposal(
     if (FIXTURE_UNCHANGED_FIELDS.has(field.id)) continue;
     const previous = record.config[field.id];
     if (field.kind === "choice" && typeof previous === "string") {
-      const position = field.options.findIndex((option) => option.value === previous);
-      if (field.options.length < 2 || position < 0) continue;
+      const choices = field.options.filter((option) => option.value !== "pending");
+      const position = choices.findIndex((option) => option.value === previous);
+      if (choices.length < 2 || position < 0) continue;
       operations.push({
         kind: "set-field",
         field: field.id,
-        value: field.options[(position + 1) % field.options.length]!.value,
+        value: choices[(position + 1) % choices.length]!.value,
       });
       changedFieldCount += 1;
     } else if (field.kind === "toggle" && typeof previous === "boolean") {
@@ -72,4 +79,18 @@ export function createFixtureRevisionProposal(
           : "示例不替这条意见作判断，仍需用户核实与处理。",
     })),
   };
+}
+
+// Only reveal complete, validated changes. This is plain text and never
+// touches an editor, the persisted draft or the user's review decisions.
+export function revisionPreviewLines(candidate: RevisionCandidate) {
+  const { baseline, preview, proposedDraft, stage } = candidate;
+  const body = (markdown: string) => markdown.split("\n\n## 当前约定\n\n")[0]?.trim() ?? "";
+  const before = body(baseline.markdown);
+  const after = body(preview.markdown);
+  const addition = after.startsWith(before) ? after.slice(before.length).trim() : "";
+  return [
+    addition ? "拟补充正文 · " + addition : "正文保留原样",
+    "拟定约定 · " + delegationSummary(proposedDraft.scenarioId, stage, preview.config),
+  ];
 }

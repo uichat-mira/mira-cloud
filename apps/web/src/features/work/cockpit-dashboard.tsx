@@ -1,7 +1,9 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
-import { Button, Card, ModalShell } from "../../components/mira-design/index.ts";
+import { Button } from "../../components/mira-design/Button";
+import Card from "../../components/mira-design/Card";
+import { ModalShell } from "../../components/mira-design/Modal";
 import {
   defaultCockpitLayout,
   persistCockpitLayout,

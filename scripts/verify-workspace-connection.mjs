@@ -138,7 +138,14 @@ try {
   await waitFor(base + "/");
   const page = await get(base + "/");
   assert.equal(page.status, 200);
-  assert.ok(page.body.includes("Mira Cloud"));
+  // Check the actual Vite entry. The product title varies between prototypes.
+  assert.match(page.headers["content-type"] ?? "", /^text\/html\b/i);
+  assert.match(page.body, /<div\b[^>]*\bid="root"/);
+  const entry = /<script\b[^>]*\btype="module"[^>]*\bsrc="(\/src\/main\.tsx)"/.exec(page.body);
+  assert.ok(entry, "Expected the Web workspace module in the served HTML");
+  const module = await get(base + entry[1]);
+  assert.equal(module.status, 200);
+  assert.match(module.headers["content-type"] ?? "", /^(text|application)\/javascript\b/i);
   console.log("Vite Web real HTTP started.");
 
   backend = start(process.execPath, ["apps/api/dist/server.js"], {

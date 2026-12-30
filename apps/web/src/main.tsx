@@ -1,15 +1,4 @@
-import { StrictMode } from "react";
-import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
-import { WorkspaceShell } from "./pages/workspace";
-import "./styles/globals.css";
+import { mount } from "./mount";
+import { CloudApp } from "./pages/cloud";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("Mira Cloud root element not found");
-createRoot(root).render(
-  <StrictMode>
-    <BrowserRouter>
-      <WorkspaceShell />
-    </BrowserRouter>
-  </StrictMode>,
-);
+mount(<CloudApp />);

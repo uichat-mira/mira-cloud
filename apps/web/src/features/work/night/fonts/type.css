@@ -1,0 +1,53 @@
+@font-face {
+  font-family: "Mira Song";
+  unicode-range: U+3000-9FFF, U+FF00-FFEF;
+  src: url("./song.woff") format("woff");
+  font-weight: 100 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Song";
+  unicode-range: U+3000-9FFF, U+FF00-FFEF;
+  src: url("./song-semibold.woff") format("woff");
+  font-weight: 550 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-semibold.woff") format("woff");
+  font-weight: 550 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-italic.woff") format("woff");
+  font-weight: 100 500;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Book";
+  src: url("./book-semibold-italic.woff") format("woff");
+  font-weight: 550 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+/* Small title subsets precede the larger faces used by free-form delegations. */
+@font-face {
+  font-family: "Mira Song Start";
+  src: url("./song-start.woff") format("woff");
+  font-weight: 100 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Mira Song Start";
+  src: url("./song-start-semibold.woff") format("woff");
+  font-weight: 550 900;
+  font-style: normal;
+  font-display: swap;
+}

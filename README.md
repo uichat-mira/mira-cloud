@@ -111,6 +111,18 @@ Cloud Auth and Cloud Pi integration are not implied by this local HTTP contract.
 
 The `apps/web` package provides a responsive **React 19 / Vite / Tailwind CSS 4** static workbench. It does not connect to Cloud Auth, Cloud Pi or a database, and displays unavailable actions instead of fake runs.
 
+Cloud and the offline prototype share navigation and visual components. Normal `dev` and `build` use the Cloud entry. Only `apps/web/dist/` is eligible for production packaging. No query string, deep link or stored draft enables the demo.
+
+To exercise the complete overnight prototype, use a separate local origin.
+
+```sh
+pnpm --filter @mira-cloud/web dev:demo       # 127.0.0.1:5174
+pnpm --filter @mira-cloud/web build:demo     # apps/web/dist-demo/
+pnpm --filter @mira-cloud/web preview:demo   # 127.0.0.1:4174
+```
+
+Demo records use the `omm:demo:v1:` namespace. Older prototype drafts are neither migrated nor deleted. The demo has no API proxy, and its static HTML blocks network connections. CI checks both module graphs and the 500,000-byte limit for every JavaScript chunk in both builds.
+
 AGT-047 establishes the MiraDesign Foundation in `apps/web/src/theme/mira-design/`. Its visual tokens come from byte-identical snapshots of `uichat-mira/mira-desktop` pinned at full Git commit `5036067d3a87ba95d798e01ededc7fbd678327de` (`colorThemes.ts`, `styles.css`, `tailwind.config.cjs`). The upstream files are verified by Git blob SHA tests and mapped into semantic Web CSS and Tailwind CSS 4 theme variables via `pnpm --filter @mira-cloud/web tokens:generate`. CI verifies the generated artifacts, all four Desktop presets in light/dark, text contrast and that the former Mobile-derived token authority is gone. No new manual color palette is maintained.
 
 ```bash
@@ -145,7 +157,7 @@ CI test credentials are ephemeral only. No hosted development database, producti
 
 ## Live local Web → API → PostgreSQL status (AGT-045)
 
-The workbench's **基础服务连接** card now checks real same-origin endpoints rather than always saying "not connected": `GET /api/v1/health` for Hono process liveness and `GET /api/v1/ready` for PostgreSQL readiness. It clearly distinguishes checking, API unavailable, invalid API responses, unconfigured DB, unreachable DB and ready. Use **重新检查** to refresh after a connection or database change; stale/aborted requests cannot replace newer results.
+Opening `/diagnostics` in the Cloud workbench requests two existing same-origin endpoints, `GET /api/v1/health` for Hono process liveness and `GET /api/v1/ready` for PostgreSQL readiness. It clearly distinguishes checking, API unavailable, invalid API responses, unconfigured DB, unreachable DB and ready. Use **重新检查** to refresh after a connection or database change; stale/aborted requests cannot replace newer results.
 
 ### Local startup
 

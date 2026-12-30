@@ -6,7 +6,7 @@ import {
   type ThemePresetId,
 } from "./index.ts";
 
-const storageKey = "mira-cloud-theme-v1";
+const storageKey = import.meta.env.MODE === "demo" ? "omm:demo:v1:theme" : "mira-cloud-theme-v1";
 
 export interface ThemePreference {
   preset: ThemePresetId;

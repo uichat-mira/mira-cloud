@@ -1,0 +1,241 @@
+.overnight-decision,
+.overnight-draft,
+.overnight-report,
+.overnight-finding {
+  min-width: 0;
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.overnight-decision {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-block: 16px;
+  padding: 8px 0 8px 14px;
+  border-inline-start: 2px solid rgb(var(--mira-color-primary));
+}
+
+.overnight-decision > div {
+  flex: 1 1 180px;
+}
+
+.overnight-decision p,
+.overnight-draft small {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+}
+
+.overnight-decision-actions {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.overnight-decision-actions > button:last-child {
+  grid-column: 1 / -1;
+}
+
+.overnight-decision > button,
+.overnight-decision-actions > button {
+  min-height: 44px;
+}
+
+@media (min-width: 440px) {
+  .overnight-decision-actions {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .overnight-decision-actions > button:last-child {
+    grid-column: auto;
+  }
+}
+
+.overnight-draft blockquote {
+  margin: 10px 0 6px;
+  padding: 14px;
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+  font-size: 15px;
+}
+
+.overnight-draft p + p,
+.overnight-draft small + p,
+.overnight-draft strong {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.overnight-masthead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 41%;
+  align-items: center;
+  min-height: 154px;
+  margin: 5px 0 21px;
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+}
+
+.overnight-masthead .night-coast {
+  height: auto;
+  position: static;
+  align-self: end;
+  width: 100%;
+  margin: 0 0 5px 5%;
+}
+
+.overnight-masthead h1,
+.overnight-finding :is(h1, h2),
+.overnight-coverage h2,
+.overnight-draft h3 {
+  font-family: var(--night-serif, var(--mira-font-serif));
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+
+.overnight-masthead h1 {
+  margin: 8px 0 5px;
+  font-size: 2.5rem;
+}
+
+.overnight-kicker,
+.overnight-byline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: rgb(var(--mira-color-text-tertiary));
+}
+
+.overnight-kicker svg {
+  flex: none;
+  color: rgb(var(--mira-color-primary));
+}
+
+.overnight-masthead p {
+  font-size: 0.8125rem;
+  color: rgb(var(--mira-color-text-secondary));
+}
+
+.overnight-finding {
+  padding-block: 42px 36px;
+}
+
+.overnight-report .overnight-finding {
+  padding-top: 18px;
+}
+
+.overnight-finding .overnight-kicker,
+.overnight-finding button {
+  color: rgb(var(--mira-color-primary-7));
+  gap: 6px;
+}
+
+.overnight-finding .overnight-kicker {
+  font-weight: 600;
+}
+
+.overnight-finding :is(h1, h2) {
+  margin: 12px 0 15px;
+  max-width: 18em;
+  font-size: clamp(1.75rem, 3.5vw, 2.5rem);
+  line-height: 1.47;
+  text-wrap: pretty;
+}
+
+.overnight-finding p {
+  font-size: 1.0625rem;
+  line-height: 1.95;
+  color: rgb(var(--mira-color-text-secondary));
+}
+
+.overnight-finding p + p {
+  margin-top: 12px;
+}
+
+.overnight-finding button {
+  min-height: 44px;
+  margin: 6px 0 -8px;
+  font-size: 0.875rem;
+}
+
+.overnight-coverage {
+  margin-block: 8px 25px;
+  padding-top: 20px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  line-height: 1.86;
+}
+
+.overnight-coverage h2 {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.overnight-coverage p {
+  margin: 9px 0;
+  font-size: 0.9375rem;
+  color: rgb(var(--mira-color-text-secondary));
+}
+
+.overnight-byline {
+  margin-top: 18px;
+  gap: 10px;
+}
+
+.overnight-byline .workspace-brand-logo {
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+}
+
+.overnight-draft h3 {
+  margin: 20px 0 6px;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+@media (max-width: 700px) {
+  .overnight-masthead {
+    align-items: start;
+    min-height: 114px;
+    margin: 0 0 14px;
+    padding-block: 10px 22px;
+  }
+  .overnight-masthead .night-coast {
+    width: 104%;
+    max-width: none;
+    margin: 0 0 -6px 5%;
+  }
+  .overnight-masthead h1 {
+    font-size: clamp(1.5rem, 7vw, 1.6875rem);
+    margin-block: 9px;
+  }
+  .overnight-masthead p,
+  .overnight-kicker {
+    font-size: 0.75rem;
+  }
+  .overnight-finding {
+    padding-block: 28px 24px;
+  }
+  .overnight-report .overnight-finding {
+    padding-top: 13px;
+  }
+  .overnight-finding :is(h1, h2) {
+    font-size: 1.625rem;
+    line-height: 1.5;
+    margin: 11px 0 14px;
+  }
+  .overnight-finding p {
+    font-size: 1rem;
+    line-height: 1.9;
+  }
+  .overnight-coverage h2 {
+    font-size: 1.1875rem;
+  }
+}

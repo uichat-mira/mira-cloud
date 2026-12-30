@@ -1,0 +1,36 @@
+.desk-availability {
+  padding-block: 4px 14px;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.desk-availability-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+}
+.desk-availability button {
+  min-height: 44px;
+}
+.desk-availability-picker button {
+  white-space: normal;
+  padding-inline: 2px;
+}
+.desk-availability-picker [aria-pressed="true"] {
+  background: rgb(var(--mira-color-surface-primary));
+  color: rgb(var(--mira-color-primary-hover));
+}
+.desk-availability h3 {
+  margin: 16px 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.desk-availability p {
+  margin: 0 0 12px;
+  color: rgb(var(--mira-color-text-secondary));
+}
+.desk-availability p:empty {
+  margin: 0;
+}

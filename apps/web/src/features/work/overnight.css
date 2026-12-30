@@ -1,0 +1,269 @@
+.night-work,
+.night-review,
+.night-agreement {
+  --night-ink: rgb(var(--mira-color-text-primary));
+  --night-quiet: rgb(var(--mira-color-text-secondary));
+  --night-edge: 1px solid rgb(var(--mira-color-border));
+  --night-accent: rgb(var(--mira-color-primary-hover));
+  color: var(--night-ink);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.night-next {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-block: 14px;
+  padding: 15px;
+  background: rgb(var(--mira-color-surface-soft));
+  border-radius: var(--mira-radius-ui-panel);
+}
+.night-next > svg {
+  width: 19px;
+  height: 19px;
+  color: var(--night-accent);
+  margin-top: 3px;
+}
+.night-next > div {
+  flex: 1;
+}
+.night-next strong {
+  font-weight: 500;
+}
+.night-next p,
+.night-hint,
+.night-log small {
+  display: block;
+  color: var(--night-quiet);
+  font-size: 0.8125rem;
+  margin-top: 4px;
+}
+.night-next button {
+  color: var(--night-accent);
+}
+.night-log {
+  padding: 12px 0;
+  margin: 0;
+  list-style: none;
+}
+.night-log li {
+  display: grid;
+  grid-template-columns: 60px 1fr;
+  font-size: 0.875rem;
+}
+.night-log time {
+  color: var(--night-quiet);
+}
+.night-log li span {
+  position: relative;
+  padding: 0 0 16px 18px;
+  border-inline-start: var(--night-edge);
+}
+.night-log li:last-child span {
+  border-inline-start-color: transparent;
+}
+.night-log li span:before {
+  content: "";
+  background: var(--night-accent);
+  position: absolute;
+  left: -4px;
+  top: 8px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.night-history {
+  border-bottom: var(--night-edge);
+  margin: 24px 0;
+}
+.night-history details {
+  border-top: var(--night-edge);
+}
+.night-history summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  list-style: none;
+}
+.night-history summary::-webkit-details-marker {
+  display: none;
+}
+.night-history summary svg {
+  height: 17px;
+  width: 17px;
+  color: var(--night-quiet);
+}
+.night-history summary svg:last-child {
+  margin-left: auto;
+}
+.night-history details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.night-history .night-agreement {
+  margin: 0 0 12px;
+  border: 0;
+  padding-top: 0;
+}
+.night-advance {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0 13px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  color: var(--night-quiet);
+  font-size: 0.8125rem;
+}
+.night-advance .desk-tool {
+  font-size: inherit;
+  color: var(--night-accent);
+}
+.night-restart {
+  display: flex;
+  margin-inline: auto;
+}
+.night-agreement h3 {
+  font: 500 1.1rem/1.5 var(--mira-font-serif);
+}
+.night-agreement dt,
+.night-quote {
+  color: var(--night-quiet);
+}
+.night-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  accent-color: var(--night-accent);
+}
+.night-check input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.night-agreement {
+  border-top: var(--night-edge);
+  margin: 20px 0;
+  padding: 18px 0 4px;
+}
+.night-quote {
+  padding: 0 0 0 14px;
+  border-left: 2px solid rgb(var(--mira-color-primary) / 0.5);
+  margin: 14px 0 20px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.night-agreement dl > div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-top: 10px;
+}
+.night-agreement dt {
+  white-space: nowrap;
+}
+.night-agreement dd {
+  flex: 1;
+}
+.night-agreement button {
+  color: var(--night-accent);
+  min-height: 34px;
+  cursor: pointer;
+}
+.night-notice {
+  color: rgb(var(--mira-color-warning-text));
+  font-size: 13px;
+  margin: 10px 0;
+}
+.night-check {
+  margin: 10px 0 0;
+  font-weight: 500;
+}
+.night-review .delegation-header {
+  margin-bottom: 14px;
+}
+.night-review .delegation-ui-intro,
+.night-review .delegation-section-caption {
+  display: none;
+}
+.night-review .delegation-generated {
+  padding-top: 14px;
+  margin-top: 16px;
+}
+.night-review .delegation-stage-context-title {
+  font-size: clamp(21px, 3vw, 29px);
+  outline: none;
+  scroll-margin-top: 135px;
+}
+.night-review .delegation-paper-content {
+  padding-top: 18px;
+}
+.night-review .delegation-accept,
+.night-review .delegation-quiet-action {
+  min-height: 44px;
+}
+.night-review .delegation-paper-footer {
+  padding-block: 10px;
+}
+@media (max-width: 700px) {
+  .night-review .delegation-ui-flow {
+    gap: 8px;
+  }
+  .night-review .delegation-paper-actions {
+    gap: 8px;
+  }
+  .night-review .delegation-accept {
+    padding-inline: 12px;
+  }
+  .night-agreement dl > div {
+    gap: 9px;
+  }
+  .night-entry .delegation-entry {
+    margin-top: 28px;
+  }
+  .night-entry .delegation-entry h1 {
+    font-size: clamp(24px, 6.8vw, 30px);
+    text-wrap: balance;
+  }
+  .night-entry .delegation-entry-form textarea {
+    font-size: 16px;
+    line-height: 1.75;
+    min-height: 208px;
+  }
+}
+.night-mobile-caption {
+  display: none;
+}
+@media (max-width: 700px) {
+  .night-review .delegation-paper-topline {
+    justify-content: space-between;
+    padding-block: 2px;
+  }
+  .night-mobile-caption {
+    display: block;
+    font-size: 17px;
+    font-family: var(--mira-font-serif);
+    color: var(--night-ink);
+  }
+  .night-review .delegation-paper-content {
+    padding-top: 12px;
+  }
+  .night-review .night-quote {
+    margin-top: 4px;
+  }
+  .night-review .delegation-compact-progress {
+    font-size: 13px;
+  }
+  .night-review .delegation-topline-actions {
+    margin-right: -8px;
+  }
+  .night-review .delegation-ui-toggle-copy small {
+    font-size: 12px;
+  }
+  .night-review .delegation-paper-footer {
+    padding-inline: 10px;
+  }
+}
