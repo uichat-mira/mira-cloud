@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { PrototypeApp } from "../src/pages/workspace";
 
 function open(path: string) {
@@ -23,6 +23,7 @@ describe("workspace detail routing", () => {
     async (scenario) => {
       for (const path of ["/tasks/market-research", "/artifacts/market-note"]) {
         open(path + "?view=source&desk=1&scenario=" + scenario);
+        await act(() => vi.dynamicImportSettled());
         expect(
           await screen.findByRole("heading", {
             name: scenario === "empty" ? "这个情境还没有工作" : "工作数据暂时无法更新",
