@@ -15,7 +15,7 @@ Short-lived `feat/*` branches target `dev` by PR. They add no release stage. `ma
 
 ## Promotion
 
-> **Workflow mismatch recorded 2026-12-30.** The [Mira Gate workflow](../../.github/workflows/mira-gate.yml) still requires a `test` head for PRs into `prod`. It will reject the approved `dev` source until the guard is updated. Report this as a release blocker. Do not route through `test`, bypass protection or claim a deployment.
+The [Mira Gate workflow](../../.github/workflows/mira-gate.yml) checks the head repository and branch of every PR targeting `prod`. A fork named `dev`, a feature branch or a legacy `test` head fails the check. A missing or skipped source check also fails the production gate.
 
 1. Review the integrated `dev` SHA and the complete diff against `prod`. Resolve unexpected changes or failing checks before release.
 2. Immediately open the same-repository `dev → prod` PR for the verified candidate. Require an up-to-date branch, approving review and passing Mira Gate. If the candidate changes, recheck the new SHA.
