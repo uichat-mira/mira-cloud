@@ -64,6 +64,7 @@ it("projects source decisions back on the workbench", async () => {
   await open();
   click("2 件事等你处理");
   fireEvent.click(screen.getByRole("link", { name: /研究摘要，等待你的确认/ }));
+  await act(() => vi.dynamicImportSettled());
   fireEvent.click(await screen.findByRole("button", { name: "拒绝本次分享" }));
   fireEvent.click(screen.getByRole("link", { name: "返回工作台" }));
   expect(await screen.findByRole("button", { name: "1 件事等你处理" })).toBeInTheDocument();
