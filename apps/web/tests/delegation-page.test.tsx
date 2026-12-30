@@ -7,12 +7,24 @@ import DelegationPage from "../src/features/work/delegation-page";
 import { DRAFT_STORAGE_KEY, createDelegationDraft } from "../src/features/work/delegation-document";
 
 beforeEach(() => {
+  // Milkdown schedules timeout callbacks even for completed editor timers.
+  // Keep those callbacks inside the jsdom lifetime, including after unmount.
+  vi.useFakeTimers({
+    toFake: ["setTimeout", "clearTimeout"],
+    shouldAdvanceTime: true,
+    advanceTimeDelta: 1,
+  });
   window.sessionStorage.clear();
 });
 
-afterEach(() => {
-  cleanup();
-  vi.unstubAllGlobals();
+afterEach(async () => {
+  try {
+    cleanup();
+    await vi.runOnlyPendingTimersAsync();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
 });
 
 function renderPage({
