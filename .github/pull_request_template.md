@@ -15,10 +15,11 @@
 - [ ] `node scripts/check-docs.mjs` actually passed (include commit and result)
 - [ ] No deployment, secrets, production endpoints, or server configuration introduced
 - [ ] New API/permission/feature claims are marked proposed unless verified against owner implementation
-- [ ] No claims of T4/T5 (there are no configured dev/test servers or Mira Cloud production deployment)
+- [ ] T4 marked unavailable without a hosted non-production environment
+- [ ] Production-only checks listed with expected results, or marked inapplicable. T5 claims identify the deployed SHA and actual smoke results.
 
 ## Review / promotion
 
-- Destination branch:
+- Destination branch and reviewed SHA (feature PR to `dev` or [`dev → prod`](https://github.com/uichat-mira/mira-cloud/blob/dev/docs/engineering/environment.md) promotion):
 - Reviewer decision and outstanding design questions:
-- Promotion, if any, is separately authorized and does not imply a deployed environment.
+- For release PRs, record the complete candidate diff, any blocker and the recovery plan. Deployment is a separate explicit step.

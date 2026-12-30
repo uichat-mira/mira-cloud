@@ -1,0 +1,35 @@
+.night-timeline li > div {
+  min-width: 0;
+  position: relative;
+  padding: 10px 0 10px 16px;
+  border-inline-start: var(--night-edge);
+}
+.night-timeline li > div::before {
+  position: absolute;
+  content: "";
+  background: var(--night-accent);
+  inset: 18px auto auto -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.night-timeline time {
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.night-timeline details {
+  border-top: 0;
+}
+.night-timeline summary {
+  min-height: 44px;
+  margin-block: -10px;
+}
+.night-timeline summary svg {
+  flex-shrink: 0;
+}
+.night-history .night-timeline details:not([open]) summary svg:last-child {
+  transform: none;
+}
+.night-history > details > summary {
+  padding-block: 10px;
+}

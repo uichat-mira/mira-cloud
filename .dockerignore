@@ -1,6 +1,7 @@
 .git
 **/node_modules
 **/dist
+apps/web/dist-demo
 **/.vite
 **/.env
 **/.env.*

@@ -1,0 +1,1610 @@
+/* Delegation is a Work-domain interactive fixture. Only MiraDesign semantic roles are used. */
+.delegation-page {
+  color: rgb(var(--mira-color-text-primary));
+}
+.delegation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  gap: 12px;
+  margin-bottom: 34px;
+}
+.delegation-back,
+.delegation-text-action,
+.delegation-quiet-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  padding: 6px 0;
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  cursor: pointer;
+}
+.delegation-back:hover,
+.delegation-text-action:hover,
+.delegation-quiet-action:hover {
+  color: rgb(var(--mira-color-text-primary));
+}
+.delegation-back:focus-visible,
+.delegation-text-action:focus-visible,
+.delegation-quiet-action:focus-visible,
+.delegation-scenario:focus-visible,
+.delegation-accept:focus-visible,
+.delegation-compact-progress:focus-visible,
+.delegation-compact-steps button:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 3px;
+}
+.delegation-prototype-label {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+}
+.delegation-introduction {
+  max-width: 880px;
+  margin-bottom: 26px;
+}
+.delegation-eyebrow {
+  margin: 0 0 13px;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+  letter-spacing: 0.1em;
+}
+.delegation-introduction h1 {
+  margin: 0;
+  font-family: var(--mira-font-serif);
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+.delegation-introduction h1 {
+  font-size: clamp(28px, 3.15vw, 43px);
+  line-height: 1.3;
+}
+.delegation-introduction > div > p:last-child {
+  margin: 13px 0 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+  line-height: 1.8;
+}
+.delegation-scenarios {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+.delegation-scenarios > span {
+  margin-right: 8px;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+}
+.delegation-scenario {
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  padding: 7px 13px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  cursor: pointer;
+}
+.delegation-scenario:hover {
+  background: rgb(var(--mira-color-surface-secondary));
+}
+.delegation-scenario.is-active {
+  border-color: rgb(var(--mira-color-primary) / 0.4);
+  background: rgb(var(--mira-color-primary) / 0.08);
+  color: rgb(var(--mira-color-text-primary));
+}
+.delegation-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  min-width: 0;
+  gap: 0;
+}
+.delegation-layout.has-comments {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 294px);
+  gap: 22px;
+}
+.delegation-paper {
+  min-width: 0;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-surface);
+  background: rgb(var(--mira-color-surface-primary));
+  box-shadow: var(--mira-shadow-ui-panel, none);
+}
+.delegation-paper-topline {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  line-height: 1.5;
+  gap: clamp(14px, 2vw, 28px);
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+  padding: 7px clamp(18px, 2.6vw, 34px) 7px clamp(30px, 5vw, 72px);
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+}
+.delegation-paper-stage-viewport {
+  width: 100%;
+  max-width: 1020px;
+  justify-self: center;
+}
+.delegation-topline-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.delegation-comment-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 5px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  cursor: pointer;
+}
+
+.delegation-comment-count {
+  color: rgb(var(--mira-color-primary));
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.delegation-comment-trigger:hover,
+.delegation-comment-trigger[aria-expanded="true"] {
+  background: rgb(var(--mira-color-surface-secondary));
+  color: rgb(var(--mira-color-text-primary));
+}
+
+.delegation-comment-trigger:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .delegation-comment-trigger {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* Keep the draft identity and review entry visible while reading a long stage.
+   Unlike the review rail, this bar belongs to the paper and should release
+   naturally when the paper ends. Do not consume mobile reading height. */
+@media (min-width: 981px) {
+  .delegation-paper-topline {
+    position: sticky;
+    top: var(--workspace-header-height);
+    z-index: 18; /* Below the Shell topbar (20), above the paper content. */
+    background: rgb(var(--mira-color-surface-primary) / 0.97);
+    backdrop-filter: blur(8px);
+  }
+}
+.delegation-paper-content {
+  padding: clamp(28px, 4vw, 49px) clamp(22px, 5vw, 58px) 20px;
+}
+.delegation-stage-context-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.delegation-document-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 9px;
+}
+.delegation-document-heading h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.delegation-document-text {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+  line-height: 2;
+  user-select: text;
+}
+.delegation-document-text p {
+  margin: 0 0 12px;
+}
+.delegation-selected-comment {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 7px;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  padding: 7px 10px;
+  background: rgb(var(--mira-color-surface-secondary));
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-editor {
+  min-height: 170px;
+  overflow: hidden;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  margin-bottom: 17px;
+}
+.delegation-editor .mira-markdown-editor {
+  min-height: 150px;
+}
+.delegation-generated {
+  margin-top: 33px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding-top: 21px;
+}
+.delegation-section-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 23px;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+  letter-spacing: 0.025em;
+}
+.delegation-section-caption span:first-child {
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  font-weight: 600;
+}
+.delegation-section-caption span:last-child {
+  opacity: 0.8;
+}
+.delegation-ui-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+.delegation-ui-intro h3 {
+  margin: 0 0 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.delegation-ui-intro p,
+.delegation-ui-note {
+  margin: 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  line-height: 1.8;
+}
+.delegation-ui-field {
+  max-width: 420px;
+}
+.delegation-ui-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 17px;
+  padding: 8px 0;
+}
+.delegation-ui-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 5px;
+}
+.delegation-ui-toggle-copy strong {
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  font-weight: 500;
+}
+.delegation-ui-toggle-copy small {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.6;
+}
+.delegation-ui-note {
+  padding-left: 10px;
+  border-left: 1px solid rgb(var(--mira-color-border));
+  font-size: 11px;
+}
+.delegation-generated-readonly {
+  pointer-events: none;
+  opacity: 0.82;
+}
+.delegation-live-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 23px 0 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  line-height: 1.8;
+}
+.delegation-live-summary svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+  color: rgb(var(--mira-color-primary));
+}
+.delegation-streaming,
+.delegation-inline-message,
+.delegation-demo-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 23px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+}
+.delegation-streaming svg {
+  color: rgb(var(--mira-color-primary));
+}
+.delegation-streaming button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-inline-message {
+  line-height: 1.6;
+}
+.delegation-demo-result {
+  align-items: flex-start;
+  padding: 14px;
+  border: 1px solid rgb(var(--mira-color-primary) / 0.24);
+  border-radius: var(--mira-radius-ui-control);
+}
+.delegation-demo-result svg {
+  color: rgb(var(--mira-color-primary));
+}
+.delegation-demo-result strong {
+  color: rgb(var(--mira-color-text-primary));
+}
+.delegation-demo-result p {
+  margin: 5px 0 0;
+  line-height: 1.6;
+}
+.delegation-paper-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding: 13px clamp(20px, 3vw, 40px);
+  background: rgb(var(--mira-color-surface-primary) / 0.96);
+  backdrop-filter: blur(10px);
+}
+.delegation-paper-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.delegation-accept {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--mira-radius-ui-control);
+  padding: 8px 14px;
+  background: rgb(var(--mira-color-primary));
+  color: rgb(var(--mira-color-text-inverted));
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.delegation-accept:hover:not(:disabled) {
+  background: rgb(var(--mira-color-primary-hover));
+}
+.delegation-accept:disabled,
+.delegation-quiet-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+.delegation-accept-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 0 22px 14px;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+}
+.delegation-bottom-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 15px 0 0;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+  line-height: 1.7;
+}
+.delegation-compact-progress,
+.delegation-compact-steps {
+  display: none;
+}
+.delegation-comment-overlay {
+  min-width: 0;
+}
+.delegation-comment-backdrop {
+  display: none;
+}
+.delegation-comments {
+  position: sticky;
+  top: 92px;
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  padding: 21px 0;
+}
+.delegation-comments-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.delegation-comments-header small {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+}
+.delegation-comments-header h3 {
+  margin: 7px 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.delegation-comments-header h3 span {
+  font-size: 11px;
+  color: rgb(var(--mira-color-text-tertiary));
+}
+.delegation-comments-header button {
+  border: 0;
+  background: transparent;
+  padding: 5px;
+  color: rgb(var(--mira-color-text-secondary));
+  cursor: pointer;
+}
+.delegation-comment-caption,
+.delegation-comment-empty {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.8;
+}
+.delegation-comment-batch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+  line-height: 1.6;
+}
+.delegation-comment-batch button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 5px 9px;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  color: rgb(var(--mira-color-primary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-comment-batch button:disabled {
+  color: rgb(var(--mira-color-text-tertiary));
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.delegation-comment-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  margin-top: 5px;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+  cursor: pointer;
+}
+.delegation-comment-select input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: rgb(var(--mira-color-primary));
+}
+.delegation-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 17px 0;
+}
+.delegation-comment-item {
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-primary));
+  padding: 14px;
+}
+.delegation-comment-status {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+}
+.delegation-comment-item blockquote,
+.delegation-comment-compose blockquote {
+  margin: 9px 0;
+  padding-left: 8px;
+  border-left: 2px solid rgb(var(--mira-color-primary) / 0.45);
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  line-height: 1.6;
+}
+.delegation-comment-item p {
+  margin: 10px 0;
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  line-height: 1.7;
+}
+.delegation-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+}
+.delegation-comment-actions button,
+.delegation-comment-abandon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 5px 0;
+  background: transparent;
+  color: rgb(var(--mira-color-primary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-comment-compose {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 22px;
+}
+.delegation-comment-compose label {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+}
+.delegation-comment-compose textarea {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-primary));
+  padding: 11px;
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  line-height: 1.6;
+}
+.delegation-comment-compose textarea:focus {
+  outline: 2px solid rgb(var(--mira-color-primary) / 0.4);
+  outline-offset: 2px;
+}
+.delegation-comment-compose
+  > button:not(.delegation-comment-clear-selection):not(.delegation-comment-stage-target) {
+  display: inline-flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--mira-radius-ui-control);
+  padding: 8px 11px;
+  background: rgb(var(--mira-color-primary));
+  color: rgb(var(--mira-color-text-inverted));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-comment-compose
+  > button:not(.delegation-comment-clear-selection):not(.delegation-comment-stage-target):disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.delegation-comment-compose-empty {
+  gap: 12px;
+}
+
+.delegation-comment-compose-empty p {
+  margin: 0;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.delegation-comment-compose > .delegation-comment-stage-target {
+  display: inline-flex;
+  align-self: flex-start;
+  min-height: 38px;
+  align-items: center;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  padding: 7px 11px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.delegation-comment-compose > .delegation-comment-stage-target:hover {
+  background: rgb(var(--mira-color-surface-secondary));
+}
+
+@media (max-width: 1120px) {
+  .delegation-layout,
+  .delegation-layout.has-comments {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .delegation-comment-overlay {
+    position: fixed;
+    z-index: 220;
+    inset: 0;
+    pointer-events: none;
+  }
+  .delegation-comment-backdrop {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    border: 0;
+    background: rgb(0 0 0 / 0.28);
+    pointer-events: auto;
+  }
+  .delegation-comments {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: min(370px, 100vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    border-left: 1px solid rgb(var(--mira-color-border));
+    background: rgb(var(--mira-color-surface-primary));
+    padding: 24px;
+    box-shadow: var(--mira-shadow-ui-overlay, none);
+    pointer-events: auto;
+  }
+}
+@media (max-width: 700px) {
+  .delegation-compact-progress {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    justify-content: space-between;
+    border: 0;
+    border-bottom: 1px solid rgb(var(--mira-color-border));
+    background: transparent;
+    padding: 12px 18px;
+    color: rgb(var(--mira-color-text-secondary));
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .delegation-compact-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    padding: 12px 18px;
+    border-bottom: 1px solid rgb(var(--mira-color-border));
+  }
+  .delegation-compact-steps button {
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--mira-color-text-secondary));
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .delegation-compact-steps button:disabled {
+    opacity: 0.4;
+  }
+  .delegation-header {
+    margin-bottom: 22px;
+  }
+  .delegation-introduction h1 {
+    font-size: 29px;
+  }
+  .delegation-introduction {
+    margin-bottom: 21px;
+  }
+  .delegation-scenarios {
+    margin-bottom: 18px;
+  }
+  .delegation-scenarios > span {
+    flex-basis: 100%;
+  }
+  .delegation-page .delegation-paper {
+    border-radius: var(--mira-radius-ui-control);
+  }
+  .delegation-paper-content {
+    padding: 25px 21px 16px;
+  }
+  .delegation-paper-topline {
+    display: flex;
+    justify-content: flex-end;
+    padding: 7px 18px;
+  }
+  .delegation-paper-stage-viewport {
+    display: none;
+  }
+  .delegation-paper-footer {
+    align-items: stretch;
+    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  }
+  .delegation-paper-actions {
+    justify-content: space-between;
+    flex: 1 1 auto;
+    gap: 8px;
+  }
+  .delegation-accept {
+    min-height: 40px;
+  }
+  .delegation-comments {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: min(75dvh, 700px);
+    max-height: min(75dvh, 700px);
+    border-top: 1px solid rgb(var(--mira-color-border));
+    border-left: 0;
+    border-radius: var(--mira-radius-ui-overlay) var(--mira-radius-ui-overlay) 0 0;
+    padding: 21px 22px max(26px, env(safe-area-inset-bottom));
+  }
+  .delegation-bottom-note {
+    align-items: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .delegation-page *,
+  .delegation-page *::before,
+  .delegation-page *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Accepted snapshots remain inspectable without reopening edit mode. */
+.delegation-history {
+  margin: 18px 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+}
+.delegation-history summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-size: 11px;
+}
+.delegation-history-version {
+  padding: 12px 0 18px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  line-height: 1.8;
+}
+.delegation-history-version > span {
+  display: block;
+  font-size: 10px;
+  color: rgb(var(--mira-color-text-tertiary));
+}
+.delegation-consistency-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 17px 0;
+  padding: 12px 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  line-height: 1.7;
+}
+.delegation-consistency-warning button {
+  min-height: 36px;
+  border: 0;
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+  color: rgb(var(--mira-color-text-primary));
+  padding: 7px 12px;
+  cursor: pointer;
+}
+
+@media (max-width: 700px) {
+  .delegation-back,
+  .delegation-scenario,
+  .delegation-quiet-action,
+  .delegation-accept {
+    min-height: 44px;
+  }
+}
+
+/* Inline review is part of /new, not a second task or review state machine. */
+.delegation-document-text {
+  position: relative;
+  min-width: 0;
+}
+.delegation-review-editor {
+  min-width: 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 13px;
+  line-height: 1.85;
+}
+.delegation-review-editor .milkdown,
+.delegation-review-editor .ProseMirror,
+.delegation-review-editor .milkdown .editor {
+  min-height: 100px;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  outline: none;
+  box-shadow: none;
+}
+.delegation-review-editor .milkdown .editor > :first-child,
+.delegation-review-editor .ProseMirror > :first-child {
+  margin-top: 0;
+}
+.delegation-review-editor .ProseMirror p {
+  line-height: 1.85;
+}
+.delegation-review-editor.is-editing {
+  margin-bottom: 17px;
+  padding: 14px;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+}
+.delegation-review-editor .delegation-review-poc-anchor {
+  border-bottom: 1.5px solid rgb(var(--mira-color-primary) / 0.78);
+  background: rgb(var(--mira-color-primary) / 0.12);
+  cursor: pointer;
+}
+.delegation-review-editor .delegation-review-poc-anchor:hover {
+  background: rgb(var(--mira-color-primary) / 0.22);
+}
+.delegation-selected-comment {
+  min-height: 36px;
+  margin: 4px 0 14px;
+  box-shadow: var(--mira-shadow-ui-panel, none);
+}
+.delegation-comment-item[data-selected="true"] {
+  border-color: rgb(var(--mira-color-primary) / 0.65);
+  background: rgb(var(--mira-color-primary) / 0.04);
+}
+.delegation-comment-source {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.delegation-comment-source span {
+  display: inline-flex;
+  margin-top: 2px;
+  color: rgb(var(--mira-color-primary));
+  font-size: 10px;
+}
+.delegation-comment-source:hover blockquote {
+  color: rgb(var(--mira-color-text-primary));
+}
+.delegation-comment-item blockquote small {
+  color: rgb(var(--mira-color-warning-text));
+  font-size: 10px;
+}
+@media (max-width: 700px) {
+  .delegation-selected-comment {
+    min-height: 44px;
+    max-width: 100%;
+  }
+  .delegation-comments {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: max(26px, env(safe-area-inset-bottom));
+  }
+  .delegation-comment-source {
+    min-height: 44px;
+  }
+  .delegation-comment-compose textarea {
+    font-size: 16px; /* Prevent iOS autofocus viewport zoom. */
+  }
+}
+
+.delegation-document-text[data-has-selection="true"] {
+  padding-bottom: 37px;
+}
+.delegation-selected-comment.is-floating {
+  position: absolute;
+  z-index: 3;
+  margin: 0;
+  white-space: nowrap;
+}
+.delegation-comment-clear-selection {
+  align-self: flex-start;
+  border: 0;
+  padding: 4px 0;
+  background: transparent;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  cursor: pointer;
+}
+/* New work is a full desktop canvas. The generic Work shell retains its
+   normal 1320px reading limit for every other route. */
+@media (min-width: 1121px) {
+  .workspace-content:has(> .delegation-page) {
+    max-width: none;
+    padding-inline: clamp(20px, 2.4vw, 40px);
+  }
+  .delegation-page .delegation-introduction {
+    max-width: none;
+  }
+}
+
+.delegation-review-editor .delegation-review-poc-anchor:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 2px;
+}
+
+/* Desktop /new review is a viewport rail, not a sticky section of the
+   document. Grid keeps its column reserved for the rail, while the panel
+   itself remains visible from the first viewport through the document end. */
+@media (min-width: 1121px) {
+  .delegation-layout.has-comments > .delegation-comment-overlay {
+    position: static;
+    align-self: start;
+    min-height: 0;
+    height: 0;
+  }
+
+  .delegation-comment-overlay .delegation-comments {
+    position: fixed;
+    z-index: 19;
+    top: calc(var(--workspace-header-height, 58px) + 16px);
+    right: clamp(20px, 2.4vw, 40px);
+    bottom: 16px;
+    display: flex;
+    width: min(294px, calc(100vw - 40px));
+    height: auto;
+    max-height: none;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0 0 12px;
+    background: rgb(var(--mira-color-surface-primary));
+  }
+
+  .delegation-comments-header,
+  .delegation-comment-caption {
+    flex: 0 0 auto;
+  }
+
+  .delegation-comments-header {
+    padding-top: 14px;
+  }
+
+  .delegation-comment-list {
+    flex: 1 1 0;
+    min-height: 0;
+    margin: 12px 0 0;
+    padding: 2px 5px 12px 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .delegation-comment-list:hover,
+  .delegation-comment-list:focus-visible {
+    scrollbar-color: rgb(var(--mira-color-border)) transparent;
+  }
+
+  .delegation-comment-compose {
+    flex: 0 0 auto;
+    max-height: min(39dvh, 338px);
+    min-height: 0;
+    margin-top: 0;
+    padding: 14px 4px 0 0;
+    border-top: 1px solid rgb(var(--mira-color-border));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
+}
+
+/* Preserve the same number of desktop grid tracks in both states so the
+   document releases/reserves the review rail smoothly instead of jumping.
+   The fixed review surface is animated separately from the document width. */
+@media (min-width: 1121px) {
+  .delegation-layout {
+    transition:
+      grid-template-columns 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      column-gap 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .delegation-layout.has-comments .delegation-comments {
+    animation: delegation-review-appear 180ms ease-out both;
+  }
+}
+
+@media (min-width: 1121px) {
+  .delegation-layout {
+    grid-template-columns: minmax(0, 1fr) 0px;
+    column-gap: 0;
+  }
+
+  .delegation-layout.has-comments {
+    grid-template-columns: minmax(0, 1fr) 294px;
+    column-gap: 22px;
+  }
+}
+
+@keyframes delegation-review-appear {
+  from {
+    opacity: 0;
+    translate: 10px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delegation-layout.has-comments .delegation-comments {
+    animation: none;
+  }
+}
+
+/* D02: intent precedes the document. The first screen is deliberately not
+   another form wizard or a second miniature review canvas. */
+.delegation-entry-page {
+  min-height: min(900px, calc(100dvh - var(--workspace-header-height, 58px) - 24px));
+}
+
+.delegation-entry {
+  width: min(100%, 790px);
+  margin: clamp(40px, 11vh, 130px) auto 0;
+  padding: 0 clamp(10px, 2vw, 24px) 48px;
+}
+
+.delegation-entry-content {
+  min-width: 0;
+}
+
+.delegation-entry-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: rgb(var(--mira-color-primary));
+  font-size: 12px;
+}
+
+.delegation-entry h1 {
+  margin: 21px 0 0;
+  font-family: var(--mira-font-serif);
+  font-size: clamp(30px, 3.8vw, 48px);
+  font-weight: 400;
+  line-height: 1.28;
+  letter-spacing: -0.035em;
+}
+
+.delegation-entry-description {
+  margin: 16px 0 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+.delegation-entry-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  margin-top: 34px;
+}
+
+.delegation-entry-form label {
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.delegation-entry-form textarea {
+  width: 100%;
+  min-height: 166px;
+  resize: vertical;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-surface);
+  background: rgb(var(--mira-color-surface-primary));
+  padding: 19px 21px;
+  color: rgb(var(--mira-color-text-primary));
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.9;
+  outline: none;
+  transition: border-color 150ms ease;
+}
+
+.delegation-entry-form textarea::placeholder {
+  color: rgb(var(--mira-color-text-tertiary));
+}
+
+.delegation-entry-form textarea:focus-visible {
+  border-color: rgb(var(--mira-color-primary));
+  outline: 2px solid rgb(var(--mira-color-primary) / 0.12);
+  outline-offset: 2px;
+}
+
+.delegation-entry-form-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.delegation-entry-form-footer > span {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+}
+
+.delegation-entry-form-footer .delegation-accept {
+  min-height: 40px;
+}
+
+.delegation-entry-progress {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 18px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+}
+
+.delegation-entry-progress > button {
+  margin-left: auto;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  cursor: pointer;
+}
+
+.delegation-entry-spinner {
+  color: rgb(var(--mira-color-primary));
+  animation: delegation-entry-rotate 950ms linear infinite;
+}
+
+@keyframes delegation-entry-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.delegation-entry-error {
+  margin: 16px 0 0;
+  color: rgb(var(--mira-color-danger-text));
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.delegation-entry-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 74px;
+}
+
+.delegation-entry-examples > span {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+}
+
+.delegation-entry-examples > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.delegation-entry-examples button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.delegation-entry-examples button:hover {
+  border-color: rgb(var(--mira-color-primary) / 0.4);
+  color: rgb(var(--mira-color-text-primary));
+}
+
+.delegation-entry-examples button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.delegation-entry-form button:focus-visible,
+.delegation-entry-examples button:focus-visible,
+.delegation-entry-progress button:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 2px;
+}
+
+.delegation-entry-disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 44px 0 0;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.delegation-entry-disclaimer svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.delegation-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+}
+
+@media (max-width: 700px) {
+  .delegation-entry-page {
+    min-height: calc(100dvh - var(--workspace-header-height, 58px) - 28px);
+  }
+  .delegation-entry {
+    margin-top: clamp(35px, 8vh, 90px);
+    padding: 0 0 calc(45px + env(safe-area-inset-bottom, 0px));
+  }
+  .delegation-entry h1 {
+    font-size: clamp(30px, 8vw, 38px);
+  }
+  .delegation-entry-form {
+    margin-top: 27px;
+  }
+  .delegation-entry-form textarea {
+    min-height: 152px;
+    padding: 14px 16px;
+  }
+  .delegation-entry-form-footer .delegation-accept {
+    margin-left: auto;
+    min-height: 44px;
+  }
+  .delegation-entry-examples {
+    margin-top: 45px;
+  }
+  .delegation-entry-examples button {
+    min-height: 44px;
+  }
+  .delegation-header-actions {
+    gap: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .delegation-entry-spinner {
+    animation: none;
+  }
+  .delegation-entry-form textarea {
+    transition: none;
+  }
+}
+
+.delegation-entry-context {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 9px;
+  margin-top: 38px;
+  padding: 19px 0 21px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+}
+
+.delegation-entry-context > span {
+  color: rgb(var(--mira-color-primary));
+  font-size: 11px;
+}
+
+.delegation-entry-context > strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.delegation-entry-context > p {
+  margin: 0;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.delegation-entry-context > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--mira-color-primary));
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.delegation-entry-context > button:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 3px;
+}
+
+/* D04/D05 — Diff lives inside the same review paper, not a third panel. */
+.delegation-diff {
+  scroll-margin-block: 72px 120px;
+  margin: 26px 0 30px;
+  padding: 18px 0 17px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  border-bottom: 1px solid rgb(var(--mira-color-border));
+  min-width: 0;
+}
+.delegation-diff-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+.delegation-diff-heading > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: rgb(var(--mira-color-primary));
+}
+.delegation-diff-heading > div {
+  min-width: 0;
+  flex: 1;
+}
+.delegation-diff-heading strong {
+  color: rgb(var(--mira-color-text-primary));
+  font-size: 13px;
+  font-weight: 600;
+}
+.delegation-diff-heading p,
+.delegation-diff-disclaimer {
+  margin: 4px 0 0;
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 11px;
+  line-height: 1.7;
+}
+.delegation-diff-heading button {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 5px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-diff-heading button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.delegation-diff-heading button:focus-visible,
+.delegation-diff-old-document summary:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 3px;
+}
+.delegation-diff-disclaimer {
+  margin: 11px 0 0 29px;
+}
+.delegation-diff-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 22px;
+  margin: 18px 0 0 29px;
+}
+.delegation-diff-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.delegation-diff-field > span:first-child {
+  color: rgb(var(--mira-color-text-tertiary));
+  margin-right: 5px;
+}
+.delegation-diff-field del {
+  color: rgb(var(--mira-color-text-tertiary));
+  text-decoration-color: rgb(var(--mira-color-text-tertiary) / 0.55);
+}
+.delegation-diff-field > span:nth-last-child(2) {
+  color: rgb(var(--mira-color-text-tertiary));
+}
+.delegation-diff-field strong {
+  color: rgb(var(--mira-color-text-primary));
+  font-weight: 500;
+}
+.delegation-diff-details {
+  margin: 19px 0 0;
+  padding: 17px 0 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+}
+.delegation-diff-details-title {
+  margin: 0 0 11px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+}
+.delegation-diff-details ol {
+  display: grid;
+  gap: 11px;
+  margin: 0;
+  padding-left: 0;
+  list-style: none;
+}
+.delegation-diff-details li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  line-height: 1.8;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.delegation-diff-details del {
+  padding: 2px 4px;
+  color: rgb(var(--mira-color-text-secondary));
+  background: rgb(var(--mira-color-surface-secondary));
+  text-decoration-color: rgb(var(--mira-color-text-tertiary));
+}
+.delegation-diff-details ins {
+  padding: 2px 4px;
+  color: rgb(var(--mira-color-text-primary));
+  background: rgb(var(--mira-color-primary) / 0.085);
+  text-decoration: none;
+}
+.delegation-diff-details li > span,
+.delegation-diff-details > small {
+  color: rgb(var(--mira-color-text-tertiary));
+  font-size: 10px;
+}
+.delegation-diff-old-document {
+  margin: 18px 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding-top: 13px;
+}
+.delegation-diff-old-document summary {
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  cursor: pointer;
+}
+.delegation-diff-old-document > div {
+  margin-top: 12px;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.delegation-diff-source {
+  display: grid;
+  gap: 16px;
+  padding: 6px 0 14px;
+  max-height: 65dvh;
+  overflow: auto;
+}
+.delegation-diff-source > p {
+  margin: 0;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+  line-height: 1.75;
+}
+.delegation-diff-source > blockquote {
+  margin: 0;
+  padding: 9px 13px;
+  border-left: 2px solid rgb(var(--mira-color-primary) / 0.55);
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 12px;
+}
+.delegation-comment-proposal {
+  margin: 7px 0;
+  padding-left: 10px;
+  border-left: 2px solid rgb(var(--mira-color-primary) / 0.45);
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  line-height: 1.75;
+}
+@media (max-width: 700px) {
+  .delegation-diff-heading {
+    flex-wrap: wrap;
+  }
+  .delegation-diff-heading button {
+    min-height: 44px;
+    margin-left: auto;
+  }
+  .delegation-diff-fields,
+  .delegation-diff-disclaimer {
+    margin-left: 0;
+  }
+  .delegation-diff-field {
+    flex-basis: 100%;
+  }
+  .delegation-diff-details li {
+    display: block;
+  }
+  .delegation-diff-details li > * {
+    margin-right: 7px;
+  }
+  .delegation-comment-demo {
+    min-height: 44px;
+  }
+}
+
+.delegation-comment-empty p {
+  margin: 0 0 10px;
+}
+.delegation-comment-demo {
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid rgb(var(--mira-color-border));
+  border-radius: var(--mira-radius-ui-control);
+  background: transparent;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 11px;
+  cursor: pointer;
+}
+.delegation-comment-demo:focus-visible {
+  outline: 2px solid rgb(var(--mira-color-primary));
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .delegation-comment-batch button,
+  .delegation-comment-select {
+    min-height: 44px;
+  }
+}

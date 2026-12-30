@@ -11,7 +11,7 @@ Mira Cloud 是独立产品；**未来新 Core/BFF 采用 Hono + Drizzle + Postgr
 
 | 区域 | 首选技术 | 定位 |
 | --- | --- | --- |
-| Web/手机 WebView | React 19、TypeScript strict、Vite、React Router、Tailwind 4 | 独立响应式工作台；设计 token 来自 Mira Mobile 的当前权威 |
+| Web/手机 WebView | React 19、TypeScript strict、Vite、React Router、Tailwind 4 | 独立响应式工作台；设计 token 来自 pinned Mira Desktop 的 MiraDesign Foundation |
 | 新的 Core API / BFF | **Hono、@hono/node-server、Node 24、TypeScript strict** | 单个模块化单体进程；无第二个身份中心 |
 | 输入/输出验证 | Zod；Hono 类型化路由；外部 API 合同明确版本 | 静态类型不能代替运行时验证 |
 | SQL 模型与迁移 | **Drizzle ORM + Drizzle Kit**；SQL 文件进入代码审查 | 只负责 SQL/迁移，不是运行调度器 |
@@ -55,13 +55,9 @@ Mira Cloud 是独立产品；**未来新 Core/BFF 采用 Hono + Drizzle + Postgr
 
 ## 5. 与环境模型的关系
 
-- **feat/*：CI only。**
-- **dev：源码集成 / CI，尚无 dev 服务器。**
-- **test：源码与合同验收 / CI，尚无 test 服务器。**
-- **prod：未来唯一生产部署来源；当前没有 Mira Cloud 生产服务。**
-- **main：保留引导历史，不是生产。**
+2026-12-30 的维护者决策取代本节原有的分支约定。正式发布只走 **`dev → prod`**。组织环境模型例外、替代检查和来源校验规则见[环境合同](../engineering/environment.md)。生产部署与验收见[腾讯云发布手册](../operations/tencent-production.md)。
 
-本次只新增文档：不创建 Dockerfile/Compose/Caddyfile、数据库/Secret、GitHub Deployment Environments 或远程服务器配置。部署技术选型并不等于已经部署。
+原始 ADR 只记录技术选型，当时未创建 Dockerfile/Compose/Caddyfile、数据库/Secret、GitHub Deployment Environments 或远程服务器配置。部署技术选型并不等于已经部署。
 
 ## 6. 待批准 / 待验证清单
 

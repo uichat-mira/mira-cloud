@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, Cloud, Database, LoaderCircle, RefreshCw, WifiOff } from "lucide-react";
-import { Button } from "../../components/ui/button";
-import { Card } from "../../components/ui/card";
+import { Button, SectionCard } from "../../components/mira-design/index.ts";
 import { checkConnection, type ConnectionFetcher, type ConnectionView } from "./connection-client";
 
 const states: Record<ConnectionView["kind"], { title: string; explanation: string }> = {
@@ -72,34 +71,35 @@ export function ConnectionPanel({ fetcher }: ConnectionPanelProps) {
 
   const content = states[view.kind];
   const checking = view.kind === "checking";
+  const statusIcon = checking ? (
+    <LoaderCircle aria-hidden="true" size={19} />
+  ) : view.kind === "ready" ? (
+    <CheckCircle2 aria-hidden="true" size={19} />
+  ) : view.kind === "api-offline" ? (
+    <WifiOff aria-hidden="true" size={19} />
+  ) : (
+    <Database aria-hidden="true" size={19} />
+  );
+
   return (
-    <Card className="p-6" aria-labelledby="link-status-title">
-      <div className="mb-4 flex items-center gap-3 text-mira-muted">
-        {checking ? (
-          <LoaderCircle aria-hidden="true" size={19} />
-        ) : view.kind === "ready" ? (
-          <CheckCircle2 aria-hidden="true" size={19} />
-        ) : view.kind === "api-offline" ? (
-          <WifiOff aria-hidden="true" size={19} />
-        ) : (
-          <Database aria-hidden="true" size={19} />
-        )}
-        <h2 id="link-status-title" className="font-semibold text-mira-ink">
-          基础服务连接
-        </h2>
-      </div>
+    <SectionCard
+      title="基础服务连接"
+      icon={statusIcon}
+      contentClassName="p-4 sm:p-5"
+      aria-label="基础服务连接"
+    >
       <div aria-live="polite" aria-atomic="true" aria-busy={checking}>
-        <p className="mb-3 text-xl font-semibold text-mira-ink">{content.title}</p>
-        <p className="text-sm leading-7 text-mira-muted">{content.explanation}</p>
+        <p className="mb-3 text-xl font-semibold text-text-primary">{content.title}</p>
+        <p className="text-sm leading-7 text-text-secondary">{content.explanation}</p>
       </div>
       {"apiVersion" in view && (
-        <p className="mt-3 text-xs text-mira-muted">API 版本：{view.apiVersion}</p>
+        <p className="mt-3 text-xs text-text-secondary">API 版本：{view.apiVersion}</p>
       )}
       {"requestId" in view && view.requestId && (
-        <p className="mt-2 break-all text-xs text-mira-muted">请求编号：{view.requestId}</p>
+        <p className="mt-2 break-all text-xs text-text-secondary">请求编号：{view.requestId}</p>
       )}
       <Button
-        className="mt-5"
+        className="mira-touch-target mt-5"
         variant="secondary"
         onClick={() => void retry()}
         aria-label="重新检查基础服务"
@@ -107,12 +107,12 @@ export function ConnectionPanel({ fetcher }: ConnectionPanelProps) {
         <RefreshCw aria-hidden="true" size={16} />
         重新检查
       </Button>
-      <div className="mt-6 border-t border-mira-border pt-4 text-sm text-mira-muted">
+      <div className="mt-6 border-t border-border pt-4 text-sm text-text-secondary">
         <span className="inline-flex items-center gap-2">
           <Cloud size={16} aria-hidden="true" />
           仅检查基础设施，不代表 Cloud Auth 登录或 Cloud Pi 在线
         </span>
       </div>
-    </Card>
+    </SectionCard>
   );
 }
