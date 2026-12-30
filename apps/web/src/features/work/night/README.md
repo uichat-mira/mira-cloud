@@ -1,14 +1,14 @@
 # 过夜晨报原型
 
-本分支的 `/` 是 Oh My Mira! 工作台。右上角「演示」可快进上海时间、单独试用外发审阅、重新开始，或回到原有的完整工作空间（`/?scenario=active`）。`/new/overnight` 保留逐阶段编辑、批注与修订。演示仅在当前标签页使用 sessionStorage，不调用模型或执行服务。
+运行 `pnpm --filter @mira-cloud/web dev:demo` 后，在独立演示端口 5174 打开 `/`。默认 Cloud 构建不包含这些入口。右上角「演示」可快进上海时间、单独试用外发审阅、重新开始，或回到原有的完整工作空间（`/?scenario=active`）。`/new/overnight` 保留逐阶段编辑、批注与修订。演示仅在当前标签页使用 sessionStorage，不调用模型或执行服务。
 
-- `desk.tsx` 负责页面和导航，`home.tsx` 展示当前工作与成果。`../workspace-routing.ts` 解析两套入口的详情路由。`../decision-state.ts` 从同一份记录生成待处理列表、任务状态和回执。读取失败时保留原记录，避免重复批准。
+- 页面框架与导航由 `../../workspace-shell/desk-frame.tsx` 共用，`desk.tsx` 负责演示状态和页面切换，`home.tsx` 展示当前工作与成果。`../workspace-routing.ts` 解析两套入口的详情路由。`../decision-state.ts` 从同一份记录生成待处理列表、任务状态和回执。读取失败时保留原记录，避免重复批准。
 - `brief.tsx` 通过原有文档字段修改约定。简要确认按顺序调用文档的三个阶段接受操作。已开始逐阶段接受、有批注或正文冲突的草稿必须回到审阅器。两条入口最终读取同一份已接受的文档。
 - `../delegation-session.ts` 管理详审草稿的读取、保存和重试。进入详审后沿用详审，即使尚未接受第一个阶段。普通委托和晨报都由 `../delegation-document.ts` 核对已接受的正文、配置、版本和批注。
 - `record.ts` 在恢复时核对文档、规则与演示会话。与 `jobs.ts` 一样，涉及两条记录的写入或清除使用 `../session-pair.ts`。若第二步失败，尝试恢复第一条的原值并报告失败。
 - 时钟与检查期次由 `../overnight-model.ts` 唯一推进。调整节奏只影响未来，暂停不取消报告，提前结束取消投递。`coverage.ts` 统一统计检查结果，晨报和续做摘录都保留跳过、失败与部分完成的记录。
 - `../overnight-work.tsx` 组合托管、管理与回溯。`../overnight-output.tsx` 展示证据、单次授权和晨报。默认简要安排只读，可在调整面板中开启同一任务的拟稿申请。演示菜单里的授权样例独立，不影响任务。
-- `coast.svg` 共用晨夜插画。仅在本界面使用的字形由 Noto Serif CJK SC 与 Lora 子集化而来，随静态包提供的许可证在 `apps/web/public/licenses/`。
+- 共用晨夜插画位于 `../../workspace-shell/coast.svg`。工作台字形由 Noto Serif CJK SC 与 Lora 子集化而来，随静态包提供的许可证在 `apps/web/public/licenses/`。
 
 默认 21:50 确认，22:00 至次日 08:00 共 11 次，08:55 可读，09:00 送达。22:05 暂停、00:15 恢复会跳过 23:00 和 00:00，共执行 9 次。运行 `pnpm --filter @mira-cloud/web test:unit` 检查对应的 overnight 测试。
 

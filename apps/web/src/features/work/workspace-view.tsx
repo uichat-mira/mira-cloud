@@ -1,4 +1,4 @@
-import "./night/desk.css";
+import "../workspace-shell/desk.css";
 import "./night/jobs.css";
 import "./work.css";
 import { lazy, Suspense } from "react";
