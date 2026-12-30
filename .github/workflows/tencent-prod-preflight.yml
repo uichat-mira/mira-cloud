@@ -12,15 +12,17 @@ jobs:
   inspect:
     name: Strict pinned SSH root read-only audit
     if: github.ref == 'refs/heads/prod'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     environment: production
     env:
       TX_DEPLOY_HOST: ${{ secrets.TX_DEPLOY_HOST }}
       TX_DEPLOY_USER: ${{ secrets.TX_DEPLOY_USER }}
       SSHPASS: ${{ secrets.TX_DEPLOY_PASSWORD }}
-      TX_ED25519_PIN: SHA256:dts8drN74WDQjcE4OsKJ5zozv1oTQ7aLOSeeXLI16HE
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify Tencent host identity then inspect without changing host
         shell: bash
         run: |
@@ -35,14 +37,7 @@ jobs:
           sudo apt-get update -qq >/dev/null
           sudo apt-get install -y -qq sshpass >/dev/null
           known="$RUNNER_TEMP/mira-tx-known-hosts"
-          ssh-keyscan -T 12 -p 22 -t ed25519 "$TX_DEPLOY_HOST" 2>/dev/null > "$known"
-          test -s "$known"
-          test "$(wc -l < "$known" | tr -d ' ')" -eq 1
-          fingerprint="$(ssh-keygen -lf "$known" -E sha256 | awk '{print $2}')"
-          test "$fingerprint" = "$TX_ED25519_PIN" || {
-            echo "::error::Tencent host-key fingerprint mismatch (fail closed)"; exit 1;
-          }
-          chmod 600 "$known"
+          bash scripts/mira-cloud-pin-tencent.sh "$known"
           echo 'TX_ED25519_HOST_IDENTITY=VERIFIED'
           sshpass -e ssh -p 22 -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$known" \
             -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
@@ -77,9 +72,12 @@ jobs:
           printf 'TX_LISTEN_PORTS='
           ss -ltnH | awk '{n=split($4,a,":");print a[n]}' | sort -nu | paste -sd ',' -
           echo 'TX_CADDY_LOCAL_TLS_BEGIN'
-          if curl --resolve cloud.tomzlab.cn:443:127.0.0.1 -kfsS \
-              --connect-timeout 3 --max-time 8 https://cloud.tomzlab.cn/ \
-              | grep -Fq 'Mira Cloud'; then
+          current=/srv/www/cloud.tomzlab.cn/current/index.html
+          if test -s "$current" && (
+            set -o pipefail
+            curl --noproxy '*' --resolve cloud.tomzlab.cn:443:127.0.0.1 -kfsS \
+              --connect-timeout 3 --max-time 8 https://cloud.tomzlab.cn/ | cmp -s - "$current"
+          ); then
             echo 'TX_CADDY_LOCAL_TLS_WEB=PASS'
           else
             echo 'TX_CADDY_LOCAL_TLS_WEB=FAIL'
