@@ -10,7 +10,7 @@
 - delegation-revision-fixture.ts 生成预设 Fixture 操作；delegation-revision-poc.ts 校验本地修订候选、来源指纹、批注响应与单次版本提交。它没有调用模型或服务端。
 - /new 已接入正文段落文字 Diff 与已登记结构化字段 Diff；旧批注按原始版本回看，不自动映射到新版。批注建议理由随本地草稿保存，阶段接受边界会阻断 open / suggested 批注。
 - 当前草稿仍使用 sessionStorage；没有跨设备持久化、云端版本锁、真实 SSE、Cloud Agent 提交或长期运行接线。
-- Milkdown Crepe 7.21.2、@milkdown/react 已在依赖中。当前 /new 复用 ProseMirror 差异与编辑能力；复杂 Markdown 格式、动态组件级锚定和跨版本行内定位仍需独立验证。
+- Milkdown Crepe、Kit 和 React 绑定锁定 7.22.0，修复列表属性类型错误。当前 /new 复用 ProseMirror 差异与编辑能力；复杂 Markdown 格式、动态组件级锚定和跨版本行内定位仍需独立验证。
 - Cloud Auth 掌握身份/授权，Cloud Pi 持有现有云 Agent 运行时事实。不得为了原型另造第二套 Scheduler、Run writer 或服务授权主体。
 
 ### 0.1 局部实现进度快照
@@ -63,7 +63,7 @@ P0/P1 是本清单的**建议技术验证顺序**，不是已被创建的工程�
 ### 2.2 D05：文本与动态 UI Diff
 
 **目标**：新版优先，轻量标记变更，按需比较。  
-**实验**：验证 Milkdown Crepe 7.21.2 的 Diff API 与当前 React 包装兼容性；明确其只覆盖文档编辑模型还是能承载需求画布。对动态组件使用字段级差异摘要，不要求像素级 Diff。
+**实验**：验证 Milkdown Crepe 的 Diff API 与当前 React 包装兼容性；明确其只覆盖文档编辑模型还是能承载需求画布。对动态组件使用字段级差异摘要，不要求像素级 Diff。
 
 **验收门槛**：用户能确认变化来源；缺失映射时明确显示“组件已重新生成”。  
 **降级**：先交付版本切换和纯文本 Diff，组件差异以结构化摘要或重生成标记呈现。

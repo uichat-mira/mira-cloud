@@ -1244,3 +1244,28 @@ button.workbench-secondary-link {
     justify-content: flex-start;
   }
 }
+
+.workbench-local-links {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.workbench-local-links:not(:empty) {
+  margin-bottom: 18px;
+}
+.workbench-local-links .workbench-secondary-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.workbench-local-links svg {
+  flex-shrink: 0;
+}
+.workbench-reuse {
+  min-height: 44px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .workbench-page-header:has(.workbench-reuse) {
+    flex-direction: column;
+  }
+}

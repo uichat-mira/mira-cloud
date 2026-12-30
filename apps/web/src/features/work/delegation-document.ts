@@ -1,3 +1,11 @@
+import { demoKeys } from "./demo-storage";
+import {
+  deadlineFromText,
+  intervalFromText,
+  nightPlan,
+  overnight,
+  revisionNote,
+} from "./overnight-plan";
 import { z } from "zod";
 import {
   delegationScenarios,
@@ -6,6 +14,8 @@ import {
   type DelegationScenarioId,
   type DelegationStage,
 } from "./delegation-fixtures";
+
+export const MAX_DOCUMENT_LENGTH = 20_000;
 
 // One prototype document owns both editable prose and every JSON UI bound field.
 // The renderer receives a projection; it is not a second source of business truth.
@@ -44,12 +54,21 @@ const commentSchema = z.object({
 });
 const draftSchema = z.object({
   schemaVersion: z.literal(1),
-  scenarioId: z.enum(["radar", "journey", "venture", "custom"]),
+  scenarioId: z.enum(["radar", "journey", "venture", "custom", "overnight"]),
   intent: z.string().max(500),
   stages: z.tuple([stageSchema, stageSchema, stageSchema]),
   acceptedCount: z.number().int().min(0).max(3),
   editingHistorical: z.union([z.literal(0), z.literal(1), z.literal(2)]).nullable(),
   comments: z.array(commentSchema),
+  pendingComment: z
+    .object({
+      stage: commentSchema.shape.stage,
+      text: z.string(),
+      anchor: commentAnchorSchema.extend({ id: z.string(), excerpt: z.string() }).nullable(),
+    })
+    .optional(),
+  jobId: z.string().min(1).optional(),
+  detailedReview: z.literal(true).optional(),
   historicalCommentBackup: z.array(commentSchema).nullable().optional(),
 });
 
@@ -58,7 +77,7 @@ export type DocumentSnapshot = z.infer<typeof snapshotSchema>;
 export type StageDocument = z.infer<typeof stageSchema>;
 export type DelegationDraft = z.infer<typeof draftSchema>;
 
-export const DRAFT_STORAGE_KEY = "mira-cloud-delegation-fixture-v1";
+export const DRAFT_STORAGE_KEY = demoKeys.draft;
 const AGREEMENT_HEADER = "## 当前约定";
 
 function buildMarkdown(description: string, agreement: string): string {
@@ -76,6 +95,17 @@ function extractAgreements(markdown: string): string[] {
 export function isAgreementConsistent(draft: DelegationDraft, stage: DelegationStage): boolean {
   const record = draft.stages[stage];
   const expected = delegationSummary(draft.scenarioId, stage, record.config);
+  if (draft.scenarioId === "overnight") {
+    // Without language understanding only template prose and its known local
+    // revisions can be certified. Never guess which conflicting text to run.
+    const description = stage === 0 ? overnight.text : overnight.sections[stage].description;
+    const prose = record.markdown
+      .split(AGREEMENT_HEADER)[0]
+      ?.trim()
+      .split(/\n\s*\n/);
+    if (!prose || prose[0] !== description || prose.slice(1).some((line) => line !== revisionNote))
+      return false;
+  }
   const found = extractAgreements(record.markdown);
   return found.length === 1 && found[0] === expected;
 }
@@ -96,6 +126,15 @@ export function createDelegationDraft(
   const scenario = delegationScenarios[scenarioId];
   const config = { ...scenario.initialConfig };
   const normalizedIntent = (intentOverride?.trim() || scenario.intent).slice(0, 500);
+  if (scenarioId === "custom" || scenarioId === "overnight") {
+    const interval = intervalFromText(normalizedIntent, scenarioId === "overnight");
+    if (scenarioId === "overnight") {
+      const deadline = deadlineFromText(normalizedIntent);
+      if (deadline) config["deadline"] = deadline;
+    }
+    config["frequency"] =
+      interval && (scenarioId === "custom" || interval !== "weekly") ? interval : "pending";
+  }
   const makeStage = (stage: DelegationStage): StageDocument => ({
     markdown: buildMarkdown(
       stage === 0 && scenarioId === "custom"
@@ -150,9 +189,9 @@ export function parseDelegationDraft(raw: string | null): DelegationDraft | null
           entry.history.length > 60 ||
           (entry.reviewHistory?.length ?? 0) > 60 ||
           entry.reviewHistory?.some(
-            (item) => item.revision > entry.revision || item.markdown.length > 20000,
+            (item) => item.revision > entry.revision || item.markdown.length > MAX_DOCUMENT_LENGTH,
           ) ||
-          entry.markdown.length > 20000,
+          entry.markdown.length > MAX_DOCUMENT_LENGTH,
       )
     )
       return null;
@@ -190,7 +229,7 @@ export function changeDocumentMarkdown(
   markdown: string,
 ): DelegationDraft {
   const current = draft.stages[stage];
-  if (markdown === current.markdown || markdown.length > 20000) return draft;
+  if (markdown === current.markdown || markdown.length > MAX_DOCUMENT_LENGTH) return draft;
   if (stage < draft.acceptedCount && draft.editingHistorical !== stage) return draft;
   const stages = [...draft.stages] as DelegationDraft["stages"];
   stages[stage] = {
@@ -243,6 +282,10 @@ export function alignDocumentAgreement(
   const current = draft.stages[stage];
   if (stage < draft.acceptedCount && draft.editingHistorical !== stage) return draft;
   const expected = delegationSummary(draft.scenarioId, stage, current.config);
+  if (draft.scenarioId === "overnight") {
+    const description = stage === 0 ? overnight.text : overnight.sections[stage].description;
+    return changeDocumentMarkdown(draft, stage, buildMarkdown(description, expected));
+  }
   const firstHeader = current.markdown.indexOf(AGREEMENT_HEADER);
   // Explicit reconciliation discards text after the agreement heading.
   const prose = (
@@ -251,19 +294,58 @@ export function alignDocumentAgreement(
   return changeDocumentMarkdown(draft, stage, buildMarkdown(prose, expected));
 }
 
+function matchesAcceptedStage({ accepted, revision, markdown, config }: StageDocument) {
+  return (
+    accepted !== null &&
+    accepted.revision === revision &&
+    accepted.markdown === markdown &&
+    Object.keys(accepted.config).length === Object.keys(config).length &&
+    Object.entries(config).every(([key, value]) => accepted.config[key] === value)
+  );
+}
+
+// Both forms hand off the exact document the user reviewed, including every
+// accepted field. An unsent comment is still work in progress.
+export function hasAcceptedAgreement(draft: DelegationDraft) {
+  return (
+    draft.acceptedCount === draft.stages.length &&
+    draft.editingHistorical === null &&
+    !draft.pendingComment &&
+    !draft.comments.some((item) => item.status === "open" || item.status === "suggested") &&
+    ([0, 1, 2] as const).every((i) => matchesAcceptedStage(draft.stages[i]) && stageReady(draft, i))
+  );
+}
+
+export function stageReady(draft: DelegationDraft, stage: DelegationStage) {
+  if (!isAgreementConsistent(draft, stage)) return false;
+  if (stage === 1 && draft.stages[1].config["frequency"] === "pending") return false;
+  if (draft.scenarioId !== "overnight") return true;
+  if (stage === 1 && draft.stages[1].config["deadline"] === "pending") return false;
+  if (stage !== 2) return true;
+  if (draft.stages[1].config["deadline"] !== draft.stages[2].config["deadline"]) return false;
+  return (
+    nightPlan(draft) !== null &&
+    ([0, 1] as const).every(
+      (i) => matchesAcceptedStage(draft.stages[i]) && isAgreementConsistent(draft, i),
+    ) &&
+    !draft.comments.some((item) => item.status === "open" || item.status === "suggested")
+  );
+}
+
 export function acceptDocumentStage(
   draft: DelegationDraft,
   stage: DelegationStage,
 ): DelegationDraft {
   // Acceptance is a domain invariant; a caller must not bypass the UI guard.
   if (
+    draft.pendingComment ||
     stage !== draft.acceptedCount ||
     draft.editingHistorical !== null ||
     draft.comments.some(
       (comment) =>
         comment.stage === stage && (comment.status === "open" || comment.status === "suggested"),
     ) ||
-    !isAgreementConsistent(draft, stage)
+    !stageReady(draft, stage)
   ) {
     return draft;
   }
@@ -342,7 +424,7 @@ export function cancelHistoricalEdit(draft: DelegationDraft): DelegationDraft {
 
 export function submitHistoricalRevision(draft: DelegationDraft): DelegationDraft {
   const stage = draft.editingHistorical;
-  if (stage === null || !isAgreementConsistent(draft, stage)) return draft;
+  if (draft.pendingComment || stage === null || !isAgreementConsistent(draft, stage)) return draft;
   const stages = [...draft.stages] as DelegationDraft["stages"];
   for (let i = stage; i < stages.length; i++) {
     const idx = i as DelegationStage;

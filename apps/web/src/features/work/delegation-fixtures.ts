@@ -1,6 +1,7 @@
+import { nightSummary, overnight } from "./overnight-plan";
 import type { Spec } from "@json-render/core";
 
-export type DelegationScenarioId = "radar" | "journey" | "venture" | "custom";
+export type DelegationScenarioId = "radar" | "journey" | "venture" | "custom" | "overnight";
 export type DelegationStage = 0 | 1 | 2;
 
 type Choice = { value: string; label: string };
@@ -25,6 +26,7 @@ export interface DelegationScenario {
 }
 
 export const delegationScenarios: Record<DelegationScenarioId, DelegationScenario> = {
+  overnight,
   custom: {
     id: "custom",
     label: "我的委托",
@@ -35,7 +37,7 @@ export const delegationScenarios: Record<DelegationScenarioId, DelegationScenari
     initialConfig: {
       approach: "clarify",
       askOnDecisions: true,
-      frequency: "24h",
+      frequency: "pending",
       importantOnly: true,
       deliverable: "summary",
       externalActions: false,
@@ -72,7 +74,9 @@ export const delegationScenarios: Record<DelegationScenarioId, DelegationScenari
             id: "frequency",
             label: "检查频率",
             options: [
+              { value: "pending", label: "待确认" },
               { value: "1h", label: "每小时" },
+              { value: "6h", label: "每 6 小时" },
               { value: "24h", label: "每天" },
               { value: "weekly", label: "每周" },
             ],
@@ -116,7 +120,7 @@ export const delegationScenarios: Record<DelegationScenarioId, DelegationScenari
     title: "持续关注 AI 行业的变化",
     tagline: "把变化留给 Mira，把重要判断留给你。",
     intent: "持续追踪 AI 产品、开源与独立开发者，只告诉我真正重要的变化。",
-    text: "请持续观察 AI 行业的新产品、模型进展和独立开发者机会。优先选择一手资料，区分事实与判断。遇到值得我注意的变化，说明为什么重要；没有值得报告的发现，就保留记录，不必打扰我。",
+    text: "请持续观察 AI 行业的新产品和模型进展。优先选择一手资料，区分事实与判断。遇到值得我注意的变化，说明为什么重要；没有值得报告的发现，就保留记录，不必打扰我。",
     initialConfig: {
       focus: "products",
       makers: true,
@@ -379,7 +383,7 @@ export function buildDelegationSpec(
         title: scenario.stages[stage],
         description:
           streamStep >= 1 || revision > 0
-            ? section.description + " Mira 已根据本轮批注调整了表达。"
+            ? section.description + " 这是预设修订，请逐项核对。"
             : section.description,
       },
       children: [],
@@ -438,7 +442,9 @@ export function delegationSummary(
   stage: DelegationStage,
   config: Record<string, unknown>,
 ): string {
+  if (scenario === "overnight") return nightSummary(stage, config);
   if (scenario === "custom") {
+    if (stage === 1 && config["frequency"] === "pending") return "检查频率待确认。";
     if (stage === 0)
       return (
         "优先" +
@@ -454,9 +460,11 @@ export function delegationSummary(
         "按" +
         (config["frequency"] === "1h"
           ? "每小时"
-          : config["frequency"] === "weekly"
-            ? "每周"
-            : "每天") +
+          : config["frequency"] === "6h"
+            ? "每 6 小时"
+            : config["frequency"] === "weekly"
+              ? "每周"
+              : "每天") +
         "检查；" +
         (config["importantOnly"] ? "仅有重点时通知。" : "按约定整理进展。")
       );

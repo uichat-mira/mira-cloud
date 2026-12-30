@@ -63,7 +63,12 @@ describe("D04–D06: /new Diff interactive fixture", () => {
     expect(within(diff).getByText(/正文 [1-9]\d* 处 · 字段 2 处/)).toBeInTheDocument();
     expect(within(diff).getByText(/它没有理解你的批注/)).toBeInTheDocument();
     await user.click(within(diff).getByRole("button", { name: "展开差异" }));
-    expect(within(diff).getByText("阅读完整旧版正文（r0）")).toBeInTheDocument();
+    const summary = within(diff).getByText("阅读完整旧版正文（r0）");
+    const disclosure = summary.closest("details");
+    if (!disclosure) throw new Error("Expected a collapsible source version");
+    expect(disclosure.children).toHaveLength(1);
+    await user.click(summary);
+    expect(await within(disclosure).findByText(/当前约定/, {}, { timeout: 3000 })).toBeVisible();
     expect(diff.querySelectorAll("del, ins").length).toBeGreaterThanOrEqual(2);
 
     expect(screen.getByRole("button", { name: "采用这版" })).toBeEnabled();

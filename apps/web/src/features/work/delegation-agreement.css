@@ -1,0 +1,46 @@
+.delegation-agreement {
+  margin-top: 26px;
+  padding: 20px;
+  border-radius: var(--mira-radius-ui-control);
+  background: rgb(var(--mira-color-surface-secondary));
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.delegation-agreement h3,
+.delegation-agreement dl,
+.delegation-agreement dd {
+  margin: 0;
+}
+.delegation-agreement p {
+  white-space: pre-wrap;
+}
+.delegation-agreement dl > div {
+  display: grid;
+  grid-template-columns: minmax(4em, 6em) minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+}
+.delegation-agreement dt {
+  color: rgb(var(--mira-color-text-secondary));
+}
+.delegation-agreement button {
+  padding: 0 4px;
+  min-height: 36px;
+  color: rgb(var(--mira-color-primary));
+}
+@media (max-width: 520px) {
+  .delegation-agreement {
+    padding: 14px;
+  }
+  .delegation-agreement dl > div {
+    grid-template-columns: 1fr auto;
+    gap: 3px;
+  }
+  .delegation-agreement dd {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  MAX_DOCUMENT_LENGTH,
   changeDocumentConfig,
   changeDocumentMarkdown,
   isAgreementConsistent,
@@ -172,7 +173,8 @@ export function prepareRevision(draft: DelegationDraft, payload: unknown): Revis
       }
       next = changeDocumentConfig(next, stage, operation.field, operation.value);
     }
-    if (next.stages[stage].markdown.length > 20_000) return reject("invalid-operation");
+    if (next.stages[stage].markdown.length > MAX_DOCUMENT_LENGTH)
+      return reject("invalid-operation");
   }
   if (!isAgreementConsistent(next, stage)) return reject("unresolved-agreement");
 

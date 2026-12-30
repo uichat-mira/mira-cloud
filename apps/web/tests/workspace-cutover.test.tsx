@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cockpitLayoutStorageKey } from "../src/features/work/cockpit-preferences";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
@@ -15,7 +16,7 @@ vi.mock("@milkdown/react", () => ({
   useEditor: () => ({ loading: false, get: () => undefined }),
 }));
 
-import { WorkspaceShell } from "../src/pages/workspace";
+import { WorkspaceShell } from "../src/features/work/workspace-view";
 
 afterEach(() => {
   cleanup();
@@ -36,7 +37,7 @@ function renderWorkspace(path = "/") {
 }
 
 describe("AGT-054 Work workspace migration", () => {
-  it("shares the Work cockpit page width across main business and global routes", () => {
+  it("shares the Work cockpit page width across main business and global routes", async () => {
     const fetcher = vi.fn().mockRejectedValue(new Error("test fixture offline"));
     vi.stubGlobal("fetch", fetcher);
     const paths = [
@@ -59,9 +60,12 @@ describe("AGT-054 Work workspace migration", () => {
 
     for (const path of paths) {
       const page = renderWorkspace(path);
+      await act(() => vi.dynamicImportSettled());
       const canvas = document.getElementById("main-content");
       expect(canvas, path).toHaveClass("workspace-content");
-      expect(canvas?.querySelector(".workspace-page-body"), path).not.toBeNull();
+      await waitFor(() =>
+        expect(canvas?.querySelector(".workspace-page-body"), path).not.toBeNull(),
+      );
       expect(canvas?.querySelector(".max-w-3xl"), path).toBeNull();
       page.unmount();
     }
@@ -254,9 +258,7 @@ describe("AGT-054 Work workspace migration", () => {
     renderWorkspace();
 
     const logos = Array.from(
-      document.querySelectorAll<HTMLImageElement>(
-        'img[src="https://assets.tomz.io/images/mira-logo.png"]',
-      ),
+      document.querySelectorAll<HTMLImageElement>('img[src$="/mira-mark.png"]'),
     );
     expect(logos).toHaveLength(2);
     expect(screen.getByRole("link", { name: "Mira Cloud" })).toContainElement(logos[0] ?? null);
@@ -279,7 +281,7 @@ describe("AGT-054 Work workspace migration", () => {
       "page",
     );
 
-    expect(screen.getByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     expect(within(settingsSidebar).getByText("设置")).toBeInTheDocument();
     expect(within(settingsSidebar).getByRole("link", { name: "通用" })).toHaveAttribute(
@@ -323,7 +325,7 @@ describe("AGT-054 Work workspace migration", () => {
     expect(within(workSidebar).queryByRole("link", { name: "设置" })).toBeNull();
     await user.click(notifications);
 
-    expect(screen.getByRole("heading", { level: 1, name: "消息中心" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "消息中心" })).toBeInTheDocument();
     expect(screen.getByText("消息尚未接入")).toBeInTheDocument();
     const inboxStatus = within(document.getElementById("main-content") as HTMLElement).getByRole(
       "status",
@@ -361,7 +363,9 @@ describe("AGT-054 Work workspace migration", () => {
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     expect(within(settingsSidebar).getByRole("link", { name: "通用" })).toBeInTheDocument();
     await user.click(within(settingsSidebar).getByRole("link", { name: "通知与送达" }));
-    expect(screen.getByRole("heading", { level: 1, name: "通知与送达" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "通知与送达" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("渠道配置尚未开放")).toBeInTheDocument();
     expect(
       within(document.getElementById("main-content") as HTMLElement).getByRole("status"),
@@ -383,13 +387,14 @@ describe("AGT-054 Work workspace migration", () => {
     const settingsSidebar = screen.getByRole("complementary", { name: "当前业务" });
     const globalRail = screen.getByRole("navigation", { name: "全局入口" });
     await user.click(within(settingsSidebar).getByRole("link", { name: "连接诊断" }));
-    expect(screen.getByRole("heading", { name: "连接诊断" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "连接诊断" })).toBeInTheDocument();
     expect(within(globalRail).getByRole("link", { name: "设置" })).toHaveAttribute(
       "aria-current",
       "page",
     );
     expect(screen.queryByRole("button", { name: "交代工作" })).toBeNull();
-    expect(fetcher).toHaveBeenCalledWith("/api/v1/health", expect.any(Object));
+    expect(screen.getByText("演示模式不连接真实服务。")).toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("renders Home as a continuous work stack plus Attention queue without fetching APIs", () => {
@@ -457,12 +462,12 @@ describe("AGT-054 Work workspace migration", () => {
     expect(within(dialog).getByRole("button", { name: "显示需要你关注" })).toBeInTheDocument();
     // The modal changes are drafts; neither the visible cards nor storage move yet.
     expect(screen.getByRole("region", { name: "需要你关注" })).toBeInTheDocument();
-    expect(localStorage.getItem("mira:work-cockpit-layout:v1")).toBeNull();
+    expect(localStorage.getItem(cockpitLayoutStorageKey)).toBeNull();
 
     await user.click(within(dialog).getByRole("button", { name: "完成" }));
     expect(screen.queryByRole("dialog", { name: "调整工作台" })).toBeNull();
     expect(screen.queryByRole("region", { name: "需要你关注" })).toBeNull();
-    expect(localStorage.getItem("mira:work-cockpit-layout:v1")).toContain('"attention"');
+    expect(localStorage.getItem(cockpitLayoutStorageKey)).toContain('"attention"');
     expect(trigger).toHaveFocus();
     first.unmount();
 
@@ -498,7 +503,7 @@ describe("AGT-054 Work workspace migration", () => {
     expect(screen.queryByRole("dialog", { name: "调整工作台" })).toBeNull();
     expect(trigger).toHaveFocus();
     expect(screen.getByRole("region", { name: "需要你关注" })).toBeInTheDocument();
-    expect(localStorage.getItem("mira:work-cockpit-layout:v1")).toBeNull();
+    expect(localStorage.getItem(cockpitLayoutStorageKey)).toBeNull();
 
     await user.click(trigger);
     dialog = screen.getByRole("dialog", { name: "调整工作台" });
@@ -508,7 +513,7 @@ describe("AGT-054 Work workspace migration", () => {
     expect(screen.queryByRole("dialog", { name: "调整工作台" })).toBeNull();
     expect(trigger).toHaveFocus();
     expect(screen.getByRole("region", { name: "需要你关注" })).toBeInTheDocument();
-    expect(localStorage.getItem("mira:work-cockpit-layout:v1")).toBeNull();
+    expect(localStorage.getItem(cockpitLayoutStorageKey)).toBeNull();
   });
 
   it("explores explicitly fictional schedule days without creating any real work", async () => {
@@ -830,7 +835,7 @@ describe("AGT-054 Work workspace migration", () => {
       "page",
     );
     await user.click(within(globalNav).getByRole("link", { name: "设置" }));
-    expect(screen.getByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "通用" })).toBeInTheDocument();
     expect(trigger).toHaveTextContent("设置");
     await user.click(screen.getByRole("button", { name: "切换工作对象" }));
     const drawer = screen.getByRole("navigation", { name: "移动工作对象" });

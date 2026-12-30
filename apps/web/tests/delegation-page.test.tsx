@@ -281,9 +281,9 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
       screen.getByRole("button", { name: "批注" }).querySelector(".delegation-comment-count"),
     ).toBeNull();
     expect(screen.getByRole("button", { name: "接受本阶段" })).toBeEnabled();
-    expect(
-      JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!).comments,
-    ).toMatchObject([{ text: "请增加失败案例", status: "abandoned" }]);
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!).comments).toMatchObject([
+      { text: "请增加失败案例", status: "abandoned" },
+    ]);
     await user.click(screen.getByRole("button", { name: "接受本阶段" }));
     expect(
       screen.getByText("工作节奏", { selector: ".delegation-ui-intro h3" }),
@@ -300,17 +300,13 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
     expect(within(panel).getByText("先选中正文中的文字，才能添加随文批注。")).toBeInTheDocument();
     expect(within(panel).queryByRole("textbox")).toBeNull();
     expect(within(panel).queryByRole("button", { name: "添加批注" })).toBeNull();
-    expect(
-      JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!).comments,
-    ).toEqual([]);
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!).comments).toEqual([]);
 
     await user.click(within(panel).getByRole("button", { name: "批注整个阶段" }));
     expect(within(panel).getByRole("textbox", { name: "批注整个阶段" })).toBeInTheDocument();
     await user.click(within(panel).getByRole("button", { name: "取消全文批注" }));
     expect(within(panel).queryByRole("textbox")).toBeNull();
-    expect(
-      JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!).comments,
-    ).toEqual([]);
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!).comments).toEqual([]);
   });
 
   it("requires a separate explicit decision before making an unanchored whole-stage comment", async () => {
@@ -324,7 +320,7 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
       "需要补充完整交付范围",
     );
     await user.click(within(panel).getByRole("button", { name: "添加批注" }));
-    const draft = JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!);
+    const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!);
     expect(draft.comments).toMatchObject([
       { excerpt: "本阶段整体", text: "需要补充完整交付范围", status: "open" },
     ]);
@@ -345,9 +341,7 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
     expect(screen.getByRole("button", { name: /研究目标.*已接受/ })).toBeInTheDocument();
     expect(within(panel).queryByRole("textbox")).toBeNull();
     expect(within(panel).getByRole("button", { name: "批注整个阶段" })).toBeInTheDocument();
-    expect(
-      JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!).comments,
-    ).toEqual([]);
+    expect(JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!).comments).toEqual([]);
   });
 
   it("saves a ProseMirror-backed text annotation in the existing draft and restores its highlight", async () => {
@@ -366,7 +360,7 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
     const panel = screen.getByRole("complementary", { name: "随文批注" });
     await user.type(within(panel).getByRole("textbox", { name: "批注所选文字" }), "请注明证据来源");
     await user.click(within(panel).getByRole("button", { name: "添加批注" }));
-    const draft = JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!);
+    const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!);
     expect(draft.comments[0].anchor).toMatchObject({
       status: "active",
       version: { stage: 0, revision: 0 },
@@ -417,7 +411,7 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
 
     expect(within(panel).getByRole("heading", { name: "随文批注 2" })).toBeInTheDocument();
     expect(document.querySelectorAll(".delegation-review-poc-anchor")).toHaveLength(2);
-    const draft = JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!);
+    const draft = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!);
     expect(draft.comments).toHaveLength(2);
     expect(draft.comments[0].excerpt).toContain("研究重点");
     expect(draft.comments[1].excerpt).toContain("请持续观察");
@@ -452,7 +446,7 @@ describe("delegation Intelligent UI fixture / json-render integration", () => {
     expect(document.querySelectorAll(".delegation-review-poc-anchor")).toHaveLength(0);
     expect(screen.getByRole("button", { name: "批注" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "接受本阶段" })).toBeEnabled();
-    const stored = JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!);
+    const stored = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!);
     expect(stored.comments).toHaveLength(1);
     expect(stored.comments[0]).toMatchObject({
       status: "abandoned",
@@ -579,7 +573,7 @@ describe("delegation single document end-to-end prototype", () => {
       0,
       fixture.stages[0].markdown.replace("模型、产品与开源", "创业与商业化"),
     );
-    window.sessionStorage.setItem("mira-cloud-delegation-fixture-v1", JSON.stringify(inconsistent));
+    window.sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(inconsistent));
     const user = userEvent.setup();
     renderPage();
     expect(screen.getByRole("alert")).toHaveTextContent("暂时不能接受本阶段");
@@ -595,7 +589,7 @@ describe("delegation single document end-to-end prototype", () => {
     await user.click(screen.getByRole("combobox", { name: "关注重点" }));
     await user.click(await screen.findByRole("option", { name: "创业与商业化机会" }));
     expect(await screen.findByText(/研究重点：创业与商业化/)).toBeInTheDocument();
-    expect(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")).toContain("business");
+    expect(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)).toContain("business");
     view.unmount();
     renderPage();
     expect(await screen.findByText(/研究重点：创业与商业化/)).toBeInTheDocument();
@@ -614,7 +608,7 @@ describe("delegation single document end-to-end prototype", () => {
     await user.click(screen.getByRole("button", { name: "修改本阶段" }));
     await user.click(screen.getByRole("combobox", { name: "关注重点" }));
     await user.click(await screen.findByRole("option", { name: "创业与商业化机会" }));
-    const pending = JSON.parse(window.sessionStorage.getItem("mira-cloud-delegation-fixture-v1")!);
+    const pending = JSON.parse(window.sessionStorage.getItem(DRAFT_STORAGE_KEY)!);
     expect(pending.acceptedCount).toBe(1);
     expect(pending.stages[0].accepted.config.focus).toBe("products");
     await user.click(screen.getByRole("button", { name: "提交修改并重新验收" }));

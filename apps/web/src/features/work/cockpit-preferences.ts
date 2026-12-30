@@ -1,3 +1,4 @@
+import { demoKeys } from "./demo-storage";
 /**
  * Browser-local layout preferences for the fixture work cockpit.
  * This is presentation state only; never imply Cloud account synchronization.
@@ -11,7 +12,7 @@ export interface CockpitLayout {
   wide: CockpitWidgetId[];
 }
 
-export const cockpitLayoutStorageKey = "mira:work-cockpit-layout:v1";
+export const cockpitLayoutStorageKey = demoKeys.layout;
 
 export function defaultCockpitLayout(): CockpitLayout {
   return {

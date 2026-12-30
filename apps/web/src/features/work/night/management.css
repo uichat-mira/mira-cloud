@@ -1,0 +1,50 @@
+.night-management > p {
+  margin-bottom: 1rem;
+  color: rgb(var(--mira-color-text-secondary));
+  line-height: 1.8;
+}
+
+.night-management button {
+  min-height: 44px;
+}
+
+.night-management .night-manage-item {
+  width: 100%;
+  height: auto;
+  gap: 0.875rem;
+  text-align: start;
+  white-space: normal;
+  border-radius: 0;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding: 0.875rem 0;
+  font-size: 0.9375rem;
+}
+
+.night-manage-item span {
+  flex: 1;
+}
+
+.night-manage-item small {
+  display: block;
+  margin-top: 0.25rem;
+  color: rgb(var(--mira-color-text-secondary));
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.night-rates label {
+  display: flex;
+  min-height: 44px;
+  gap: 0.75rem;
+  align-items: center;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  accent-color: rgb(var(--mira-color-primary));
+  cursor: pointer;
+}
+
+.night-rule-preview {
+  padding: 0.875rem 1rem;
+  margin-top: 0.75rem;
+  border-radius: var(--mira-radius-ui-control);
+  background-color: rgb(var(--mira-color-surface-soft));
+}
