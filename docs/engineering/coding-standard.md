@@ -62,16 +62,16 @@
 - 单元 T1：纯逻辑、模型成本/权限规则、状态机、校验。
 - 合同 T2：HTTP、Cloud Auth Audience、Cloud Pi Adapter、外部重试/错误响应、跨端 Handoff、迁移接口。
 - 集成 T3：真实 Hono Node + PostgreSQL 临时实例 + Drizzle migrations；失败注入/事务/租约；不得 mock 掉待测试的数据库或执行 Owner 边界。
-- T4：真实非生产环境/版本 E2E（**当前 dev/test 无服务器，没有此证据**）。
+- T4 需要已部署的非生产环境。当前没有这类服务器，标记为不可用。静态预览、CI 和生产验证均不能替代 T4。
 - T5：真实生产部署健康/smoke。当前 prod-only 腾讯 runtime 已有部署路径；只有针对确切部署版本执行并通过的生产 smoke 才算 T5，不能由源码 Gate 代替。
 - 当前应用代码按组织测试标准提供适用的 check / test:unit / test:integration 等命令，并将必要结果纳入 Mira Gate。Docs Contract 只证明文档/路径合同；Engineering、PostgreSQL Integration 与 Production Package 各自只证明其实际执行层，不能互相冒充。
 - 不靠禁用测试、扩大 mock、吞掉异常、无故提高超时将红灯变绿。PR 必须明确 commit SHA、测试层、实际运行命令与结果，且测试代码与变更对应。
 
 ## 8. 部署和文档责任
 
-- 源码晋级 feat/* → dev → test → prod；但目前 dev/test 只承担 CI/source review，**不存在 dev/test 服务器**。main 不等于 prod。
-- 当前已批准 prod-only 腾讯部署：Docker Compose 运行 API 和 PostgreSQL，复用宿主 Caddy；仅明确的 prod 发布流程可触发生产部署，并要求真实密钥、版本锚点、备份/恢复、rollback 与生产 smoke。具体执行以 `docs/operations/tencent-production.md` 和实际 workflow/runtime 为准。
-- 永远不要为了“规范”在 dev/test 配置虚假的域名、server、Secrets、GitHub Deployment Environments；Cloud Pi 和 Cloud Auth 的现有部署归其仓库管理。
+- 本仓库的正式发布链路只有 **`dev → prod`**。临时功能分支通过 PR 合入 `dev`，核对集成版本和完整差异。评审及必要检查通过后立即发起 `dev → prod` 晋级，不设 `test` 中转。组织模型例外和当前门禁差异见[环境合同](environment.md)。
+- 晋级后按[腾讯云发布手册](../operations/tencent-production.md)显式部署已审核的 `prod` 版本，保留备份与回滚路径。需要真实线上环境的业务在授权范围内验证，分别记录部署版本、健康检查、业务结果和未验证项。
+- 不为开发分支虚设服务器、域名、凭据或 GitHub Deployment Environments。Cloud Pi 和 Cloud Auth 的部署归各自仓库管理。
 - 单一事实来源：变更协议在实际 Owner 仓库/Issue，通用治理在组织仓库，Mira Cloud 的当前技术方向在 ADR-003，实施细则在本文件，部署真实状态取自 workflow/runtime。
 
 ## 9. 编码卫生（强制）

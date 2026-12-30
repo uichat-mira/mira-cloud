@@ -55,13 +55,9 @@ Mira Cloud 是独立产品；**未来新 Core/BFF 采用 Hono + Drizzle + Postgr
 
 ## 5. 与环境模型的关系
 
-- **feat/*：CI only。**
-- **dev：源码集成 / CI，尚无 dev 服务器。**
-- **test：源码与合同验收 / CI，尚无 test 服务器。**
-- **prod：未来唯一生产部署来源；当前没有 Mira Cloud 生产服务。**
-- **main：保留引导历史，不是生产。**
+2026-12-30 的维护者决策取代本节原有的分支约定。正式发布只走 **`dev → prod`**。组织环境模型例外、替代检查和当前门禁差异见[环境合同](../engineering/environment.md)。生产部署与验收见[腾讯云发布手册](../operations/tencent-production.md)。
 
-本次只新增文档：不创建 Dockerfile/Compose/Caddyfile、数据库/Secret、GitHub Deployment Environments 或远程服务器配置。部署技术选型并不等于已经部署。
+原始 ADR 只记录技术选型，当时未创建 Dockerfile/Compose/Caddyfile、数据库/Secret、GitHub Deployment Environments 或远程服务器配置。部署技术选型并不等于已经部署。
 
 ## 6. 待批准 / 待验证清单
 

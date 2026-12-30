@@ -9,7 +9,7 @@ The product design baseline is `docs/architecture/v0.4.md`. The implementation t
 Current important boundaries:
 
 - Mira Cloud has real Web/API/PostgreSQL implementation and a prod-only Tencent deployment path for `cloud.tomzlab.cn`.
-- `dev` and `test` are source/acceptance branches only; they do not have configured servers.
+- `dev` has no hosted server. Only `prod` can deploy to the Tencent production service.
 - Cloud Auth and Cloud Pi remain separately owned systems and are not implicitly part of the Mira Cloud deployment.
 - Authenticated Cloud business flows, Cloud-owned Task orchestration, and cross-runtime handoff exist only when actual code/runtime evidence proves them.
 - Files under `prototypes/` are reference artifacts, not deployable truth.
@@ -44,15 +44,12 @@ Do not modify Cloud Auth, Cloud Pi, Desktop or Mobile ownership boundaries from 
 
 ## Branches, environments and testing
 
-Follow the current Organization environment model and testing standard, plus `docs/engineering/environment.md`.
+Apply the [Mira Cloud exception](docs/engineering/environment.md) to the Organization environment model. The Organization testing standard still applies.
 
-- Source promotion is `feat/* → dev → test → prod`.
-- `dev` is the working integration/default branch; `test` is the reviewed source candidate. Neither has a configured server.
-- `prod` is the production source branch. Deployment is a separate, explicit action; a merge to `prod` is not proof that production is healthy.
-- `main` is retained history/compatibility, not production authority.
-- Mira Gate is source/runtime-package evidence for the tested commit. It does not by itself prove deployed T4/T5 behavior, Cloud Auth login, Cloud Pi execution, or a production user journey.
-- Never point dev/test at production to manufacture an environment.
-- Do not create dev/test deployment URLs, Secrets or GitHub Environments unless separately authorized.
+- The only release path is **`dev → prod`**. Short-lived `feat/*` PRs target `dev`. Neither `test` nor `main` is a release stage.
+- Once the integrated `dev` revision passes review and required checks, immediately advance it by protected PR to `prod`. Report a conflicting source guard as a blocker. Never bypass it or insert a `test` promotion.
+- Use local and CI evidence for source acceptance. No hosted non-production environment exists. Record T4 as unavailable.
+- Verify production-only behavior on the explicitly deployed `prod` revision. Report T5 smoke and individual business outcomes separately. Mira Gate proves only the checks it ran.
 
 ## Coding hygiene
 

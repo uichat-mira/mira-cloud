@@ -22,19 +22,22 @@ cloud.tomzlab.cn → existing host Caddy TLS → React dist directory and /api r
 
 ## Releasing and acceptance
 
-1. Promote feat → dev → test → prod with Docs Contract, Engineering Checks, real PostgreSQL Integration, Production Package and Mira Gate success.
-2. Manually run Deploy Mira Cloud to Tencent VPS on prod. No automatic SSH deployment on ordinary pushes.
+Follow the [two-branch release policy](../engineering/environment.md#promotion). The current `test`-only source guard blocks direct promotion. Resolve the guard mismatch before releasing and preserve branch protection.
+
+1. After integration checks pass, immediately open the `dev → prod` PR. Review the full diff and require approval, Docs Contract, Engineering Checks, PostgreSQL Integration, Production Package and Mira Gate. Verify the promoted `prod` SHA.
+2. Once the release is approved, immediately run [Deploy Mira Cloud to Tencent VPS](../../.github/workflows/tencent-prod-deploy.yml) manually on `prod`. Ordinary pushes do not deploy.
 3. Strictly verify the previously trusted SSH identity and root target. Actions checks the immutable `prod` SHA, archives **tracked Git files only** and sends the content-addressed source tarball to the VPS. Verify the tarball's SHA-256 on VPS before extracting and building the API Docker image and Web inside a Node container. Before upgrades, require a logical pg_dump of the existing DB into the private backup folder.
 4. Check the on-host release bundle's SHA-256 hashes, start PostgreSQL, apply versioned migrations through a fixed one-off container, start the API, then verify actual HTTP 200 for both /api/v1/health and /api/v1/ready on loopback.
 5. Only after API readiness, activate versioned Web and validate/reload host Caddy.
-6. Prove HTTPS and public API readiness for the exact deployed SHA. Until the domain resolves to Tencent and inbound 80/443 work, report public T5 as pending, not passed.
+6. Verify the deployed SHA, public HTTPS, `/api/v1/health` and `/api/v1/ready`. Record the deployment run, revision and T5 results. If public access cannot be checked, record it as pending.
+7. Exercise the authorized flows that require production. Record expected and observed outcomes separately from infrastructure health. On failure, stop further rollout, assess recovery and verify the resulting live revision.
 
 ## Recovery and limitations
 
 - A failed activation attempts to restore the prior Caddy config, Web symlink and API image. It never automatically reverts SQL schema migrations.
 - Private on-host pg_dump snapshots protect upgrades but **are not off-host disaster recovery**. Do not collect durable authenticated user data until off-host backup and restore testing are implemented.
 - DNS registration, cloud security-group ports 80/443 and public certificate issuance are separate external conditions. Do not open unrelated ports.
-- dev/test have no server; no T4 evidence exists. Production smoke of infrastructure is not a Cloud Auth login, Task execution or Cloud Pi result.
+- There is no hosted non-production server. Record T4 as unavailable. Infrastructure smoke alone cannot verify a Cloud Auth login, task execution or Cloud Pi result.
 
 ## Simplified on-VPS build (2026-11-11)
 

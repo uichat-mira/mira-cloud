@@ -92,7 +92,7 @@ mira-cloud/
 - **性能**：初始目标候选为单个活跃云 Agent Run，限并发、超时、模型 Token/成本预算；资源上限/崩溃恢复必须在选定真实硬件上测试，未验证前不得承诺 2C4G 一定足够。
 - **安全**：默认账号级 ACL、最小授权、强制幂等、日志脱敏、Artifact 访问审计；源外网络内容视为不可信数据。未经授权不允许新 Host 反向能力、任意 stdio 执行或生产工具回写。
 - **测试**：未来 TypeScript Core 用 Vitest T1/T2/T3；现有 Cloud Pi 继续自身 Node test，跨仓合同用真实协议 fixtures；Web 用 Testing Library/必要的真实 WebView 执行者验证。T4/T5 必须绑定真实环境/版本，不能以 CI 或 Playwright 静态 Mock 冒充。
-- **环境**：本仓库 `feat/* → dev → test → prod`，但 `dev`、`test` **没有服务器**，GitHub Environments 未配置；`prod` 是版本化设计源，不代表存在生产服务。禁止造假部署地址、借用 Cloud Auth prod 当 test、创建 deploy workflows/secrets。
+- **环境（历史）**：本节原有的分支约定已由 2026-12-30 的[仓库环境合同](../engineering/environment.md)取代。生产部署和验证按[腾讯云发布手册](../operations/tencent-production.md)执行。
 - **启动条件**：另行由维护者批准具体产品切片、Owner、跨仓 OAuth 授权合同、存储迁移方案、风险验收范围、具体实例/域名与基础部署方式。技术立项不自动授权任何应用代码。
 
 ## 7. 没选的方案和重新评估触发器

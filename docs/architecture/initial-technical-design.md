@@ -99,7 +99,7 @@ packages/
 
 PostgreSQL 初始容量预算约 500 MiB（非监控结果）；连接池候选 3–5、数据库总连接预算约 20。监测 RSS、CPU、查询延迟、WAL、磁盘和重启恢复后再定实值。数据库 5432 不向公网发布，Docker 私有网络、持久化卷、独立备份目的地、恢复演练、镜像版本回滚都是上线前置条件。Caddy SSE stream 转发须在真实目标环境测量。
 
-**dev 与 test 都没有服务器**。目前不能添加虚假 domain、GitHub Deployment Environments、部署 Secrets 或假装做过 T4。生产只有 prod 分支有资格触发真实 deploy；当前 prod 仅为设计源基线，尚无服务、目标地址或 T5。
+当前[环境合同](../engineering/environment.md)规定 **`dev → prod`**。`dev` 没有线上服务器。只有 `prod` 可以按[腾讯云发布手册](../operations/tencent-production.md)部署，真实运行状态以对应版本的线上验证为准。
 
 ## 8. 验收矩阵
 
@@ -110,7 +110,7 @@ PostgreSQL 初始容量预算约 500 MiB（非监控结果）；连接池候选 
 | T2 | 正确受众/撤权、HTTP DTO、Cloud Pi Owner 映射、错误路径 |
 | T3 | 真实 Hono Node + 临时 PostgreSQL + Drizzle migrations + 并发认领与服务重启验证 |
 | T4 | 仅在后续有真实授权部署的非生产环境/版本时进行；当前不存在 |
-| T5 | 仅在未来 prod 部署后，对准确版本执行健康与核心链路 smoke；当前不存在 |
+| T5 | 绑定实际部署的 `prod` 版本验证服务健康，另记需要线上环境的业务验证结果 |
 
 ## 9. 待产品/权限决策
 
