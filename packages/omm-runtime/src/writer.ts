@@ -1,5 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
-import { pathToFileURL } from "node:url";
 import { setImmediate as tick } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -9,8 +7,8 @@ import { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/no
 import { agreements, briefingTask, type Permit } from "./briefing.ts";
 import { readReport } from "./delivery.ts";
 import type { Space, Volume } from "./view.ts";
-import { ensureSpace } from "./view.ts";
-import { join } from "node:path";
+import { exclusive } from "./view.ts";
+import { confirmPlan } from "./work.ts";
 
 export async function openWriter(
   v: Volume,
@@ -18,11 +16,7 @@ export async function openWriter(
   permit: Permit,
   now: () => number = Date.now,
 ) {
-  if (!s.active) throw new Error("Inactive space");
-  await ensureSpace(v, s);
-  // URI mode=rw forbids creation even if the file disappears after validation.
-  const uri = pathToFileURL(join(v.directory, `space-${s.id}.sqlite`)).href + "?mode=rw";
-  const raw = new DatabaseSync(uri, { timeout: 0 });
+  const raw = await exclusive(v, s);
   const db = new NodeSqliteDatabase(raw);
   const task = briefingTask(permit);
   let harness: Harness | undefined;
@@ -30,13 +24,6 @@ export async function openWriter(
   let change = 0;
   let notify: (() => void) | undefined;
   try {
-    raw.exec("PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT;");
-    if (
-      !raw
-        .prepare("SELECT 1 FROM omm_space_identity WHERE id=? AND marker=? AND node=? AND volume=?")
-        .get(s.id, s.marker, s.node, s.volume)
-    )
-      throw new Error("Space mismatch");
     const registry = createRegistry();
     registry.install(defineExtension({ name: "omm", tasks: [task] }));
     const h = await Harness.open(
@@ -60,6 +47,10 @@ export async function openWriter(
     const commands = await agreements(h, task, now);
     return {
       ...commands,
+      async confirm(id: string, version: number, grantId: string, fingerprint: string) {
+        const plan = await confirmPlan(raw, h, id, version, grantId, now);
+        return commands.submit(plan, fingerprint);
+      },
       read: (key: string) => readReport(h, key),
       async drain() {
         const deadline = Date.now() + 30000;

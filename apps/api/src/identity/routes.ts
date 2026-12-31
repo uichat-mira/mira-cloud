@@ -1,5 +1,5 @@
 import { bodyLimit } from "hono/body-limit";
-import { command } from "../host/commands.js";
+import { command, edits } from "../host/commands.js";
 import type { HostOptions } from "../host/host.js";
 import { Busy, Lost } from "../host/queue.js";
 import { Hono } from "hono";
@@ -23,6 +23,7 @@ export async function identity(
   send: typeof fetch = fetch,
   now = Date.now,
   hostOptions?: HostOptions,
+  displayName?: (subject: string) => string | undefined,
 ) {
   const repository = store(db, config);
   await repository.ready();
@@ -35,6 +36,7 @@ export async function identity(
     : undefined;
   return {
     origin: config.origin,
+    displayName,
     host,
     sessions: sessions(repository, client, config, now, host),
   };
@@ -64,7 +66,7 @@ export function routes(provider: Identity) {
     const raw = getCookie(c, cookie);
     c.set("slot", raw && /^[\w-]{43}$/.test(raw) ? digest(raw) : "");
     c.set("epoch", c.req.header("x-omm-session") ?? "");
-    const writing = provider.host && c.req.path === "/api/v1/briefings";
+    const writing = provider.host && ["/api/v1/briefings", "/api/v1/desk"].includes(c.req.path);
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
       !callback &&
@@ -113,11 +115,22 @@ export function routes(provider: Identity) {
     await api.stop(c.get("slot"), c.get("epoch"));
     return c.body(null, 204);
   });
-  app.get("/session", async (c) => c.json(await api.account(c.get("slot"))));
+  app.get("/session", async (c) => {
+    const account = await api.account(c.get("slot"));
+    return c.json({ ...account, displayName: provider.displayName?.(account.subject) });
+  });
   app.get("/services", async (c) =>
     c.json({ services: await api.list(c.get("slot"), c.get("epoch")) }),
   );
-  if (provider.host)
+  if (provider.host) {
+    app.get("/desk", async (c) => c.json(await api.desk(c.get("slot"), c.get("epoch"))));
+    app.post("/desk", bodyLimit({ maxSize: 32768 }), async (c) => {
+      if (c.req.header("content-type")?.split(";")[0] !== "application/json")
+        return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
+      const parsed = edits.safeParse(await c.req.json<unknown>().catch(() => null));
+      if (!parsed.success) return c.json({ error: { code: "INVALID_EDIT" } }, 400);
+      return c.json(await api.desk(c.get("slot"), c.get("epoch"), parsed.data));
+    });
     app.post("/briefings", bodyLimit({ maxSize: 98304 }), async (c) => {
       if (c.req.header("content-type")?.split(";")[0] !== "application/json")
         return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
@@ -125,6 +138,7 @@ export function routes(provider: Identity) {
       if (!parsed.success) return c.json({ error: { code: "INVALID_AGREEMENT" } }, 400);
       return c.json(await api.submit(c.get("slot"), c.get("epoch"), parsed.data));
     });
+  }
   app.get("/reports/:key", async (c) => {
     const key = c.req.param("key");
     if (key.length > 256 || key.includes("\0")) return c.notFound();

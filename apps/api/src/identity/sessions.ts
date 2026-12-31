@@ -1,3 +1,4 @@
+import type { Edit } from "@mira-cloud/omm-runtime";
 import type { SpaceHost } from "../host/host.js";
 import type { Command } from "../host/commands.js";
 import { randomUUID } from "node:crypto";
@@ -208,6 +209,16 @@ export function sessions(
       reason,
     }));
   }
+  async function desk(slot: string, epoch: string, change?: Edit) {
+    if (!host) throw new Changed();
+    const { owner, binding } = await authenticate(slot, epoch);
+    const valid = () => check(slot, binding);
+    const value = change
+      ? await host.edit(owner, change, valid)
+      : { items: await host.desk(owner) };
+    await valid();
+    return value;
+  }
   async function submit(slot: string, epoch: string, cmd: Command) {
     if (!host) throw new Changed();
     const { owner, binding } = await authenticate(slot, epoch);
@@ -235,5 +246,5 @@ export function sessions(
     await check(slot, binding);
     return result;
   }
-  return { begin, offline, finish, logout, stop, account, list, report, submit };
+  return { begin, offline, finish, logout, stop, account, list, desk, report, submit };
 }

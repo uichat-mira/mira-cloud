@@ -233,8 +233,8 @@ function browser() {
     }
     return { owner: owner(subject), id: t.terminalId };
   }
-  const post = async (body: unknown) =>
-    app.request("/api/v1/briefings", {
+  const post = async (body: unknown, path = "briefings") =>
+    app.request("/api/v1/" + path, {
       method: "POST",
       body: JSON.stringify(body),
       headers: {
@@ -748,3 +748,95 @@ it("a new offline grant cannot revive a stopped terminal's pending delivery", as
     deliveredAt: dueAt,
   });
 });
+
+it("persists drafts without hosting, freezes the accepted revision and isolates the desk", async () => {
+  const a = browser(),
+    b = browser();
+  await a.login(alice);
+  await b.login(bob);
+  await a.call("auth/stop", "POST");
+  const id = "work-" + randomUUID();
+  const draft = {
+    action: "save",
+    occurrence: id,
+    version: 0,
+    intent: "第一稿",
+    timing: "soon",
+    deadline: null,
+    sourceId: null,
+  };
+  const read = { action: "read", occurrence: id };
+  const save = (body: unknown) => a.post(body, "desk");
+  expect((await save({ ...draft, owner: bob })).status).toBe(400);
+  expect(await (await save(draft)).json()).toMatchObject({ version: 1 });
+  expect(await (await save(draft)).json()).toMatchObject({ version: 1 });
+  expect((await save({ ...draft, intent: "stale" })).status).toBe(409);
+  expect(await (await save({ ...draft, version: 1, intent: "把钥匙带上" })).json()).toMatchObject({
+    version: 2,
+  });
+  expect(await (await b.call("desk")).json()).toEqual({ items: [] });
+  const submit = { action: "confirm", occurrence: id, version: 2 };
+  expect((await a.post(submit)).status).toBe(409);
+  await a.login(alice, true);
+  expect((await a.post({ ...submit, version: 1 })).status).toBe(409);
+  const replies = await Promise.all(Array.from({ length: 10 }, () => a.post(submit)));
+  expect(new Set(replies.map((r) => r.status))).toEqual(new Set([200]));
+  const target = now + 120000;
+  expect((await save({ ...draft, version: 2 })).status).toBe(409);
+  expect((await save(read)).status).toBe(409);
+  now += 3000;
+  expect((await a.post(submit)).status).toBe(200);
+  const desk = async () => (await a.call("desk")).json();
+  expect(await desk()).toMatchObject({
+    items: [
+      {
+        intent: "把钥匙带上",
+        version: 2,
+        history: [{ intent: "第一稿" }],
+        seen: false,
+        report: { status: "ready", dueAt: target },
+      },
+    ],
+  });
+  now = target;
+  expect(await (await a.call("reports/" + id)).json()).toMatchObject({ body: null });
+  await runner.scanOnce();
+  expect(await (await a.call("reports/" + id)).json()).toMatchObject({
+    body: "把钥匙带上",
+    deliveredAt: now,
+  });
+  expect((await save(read)).status).toBe(200);
+  expect(await desk()).toMatchObject({ items: [{ seen: true, report: { status: "delivered" } }] });
+  const follow = { ...draft, occurrence: "work-" + randomUUID(), sourceId: id };
+  expect((await b.post(follow, "desk")).status).toBe(409);
+  expect((await save(follow)).status).toBe(200);
+  expect((await save({ ...follow, version: 1, intervalHours: 2 })).status).toBe(400);
+  const start = Math.ceil((now + 1 - 14 * 3600000) / 86400000) * 86400000 + 14 * 3600000;
+  const deadline = start + 11 * 3600000;
+  const night = { ...follow, version: 1, timing: "overnight", intervalHours: 2, deadline };
+  expect(await (await save(night)).json()).toMatchObject({ version: 2 });
+  expect((await a.post({ ...submit, occurrence: follow.occurrence })).status).toBe(200);
+  const action = async (action: string) =>
+    expect((await a.post({ action, occurrence: follow.occurrence })).status).toBe(200);
+  await action("pause");
+  for (let i = 11; i > 0; i -= 2) {
+    now = deadline - i * 3600000;
+    await runner.scanOnce();
+    if (i === 11) {
+      await a.login(alice);
+      await action("resume");
+    }
+  }
+  now = deadline - 300000;
+  await runner.scanOnce();
+  now = deadline;
+  await runner.scanOnce();
+  await a.login(alice);
+  await b.login(bob);
+  expect(await (await a.call("reports/" + follow.occurrence)).json()).toMatchObject({
+    status: "delivered",
+    body: expect.stringContaining("计划 6 次，按时检查 5 次，暂停跳过 1 次，错过 0 次"),
+    actions: [{ action: "pause" }, { action: "resume" }],
+  });
+  expect((await b.call("reports/" + id)).status).toBe(404);
+}, 30000);

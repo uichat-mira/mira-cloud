@@ -14,11 +14,14 @@ export type Plan = {
   dueAt: number;
   grantId: string;
   source: Source | null;
+  work?: { version: number; intent: string; intervalHours?: 1 | 2 };
   // A deposited private receipt can be delivered without any generator.
   content: { kind: "receipt"; body: string } | { kind: "overnight" };
 };
 export type Progress = {
   fingerprint: string;
+  accepted?: { version: number; at: number };
+  actions?: { at: number; action: "pause" | "resume" | "end" }[];
   checks: { at: number; observedAt: number | null; result: "checked" | "missed" | "paused" }[];
   paused: boolean;
   preparedAt: number | null;
@@ -60,8 +63,10 @@ export function briefingTask(permit: Permit) {
           if (content.kind === "overnight") {
             // The isolated executor records real observation times. Never backfill
             // observations during a restart, and never generate after the cutoff.
-            while (p.checks.length < 11) {
-              const target = dueAt - (11 - p.checks.length) * hour;
+            const interval = input.work?.intervalHours ?? 1;
+            const total = 10 / interval + 1;
+            while (p.checks.length < total) {
+              const target = dueAt - (11 - interval * p.checks.length) * hour;
               if (at < target) return sleep(target);
               const result = p.paused ? "paused" : at - target >= draftLead ? "missed" : "checked";
               p.checks.push({ at: target, observedAt: result === "checked" ? at : null, result });
@@ -69,7 +74,12 @@ export function briefingTask(permit: Permit) {
             if (at < dueAt - draftLead) return sleep(dueAt - draftLead);
             if (at < dueAt && report.body === null) {
               const count = p.checks.filter((c) => c.result === "checked").length;
-              report.body = `隔离演练 · 已按时检查 ${count}/11 次，跳过或错过 ${11 - count} 次。未采集外部数据。`;
+              const paused = p.checks.filter((c) => c.result === "paused").length;
+              report.body = input.work
+                ? input.work.intent +
+                  "\n\n" +
+                  `昨夜计划 ${total} 次，按时检查 ${count} 次，暂停跳过 ${paused} 次，错过 ${total - count - paused} 次。仅核对执行时间，未读取外部资料。`
+                : `隔离演练 · 已按时检查 ${count}/11 次，跳过或错过 ${11 - count} 次。未采集外部数据。`;
               p.preparedAt = at;
               report.status = "ready";
             }
@@ -119,6 +129,7 @@ export async function agreements(
         if (dueAt <= at) throw new Conflict();
         report.progress = {
           fingerprint,
+          ...(plan.work ? { accepted: { version: plan.work.version, at }, actions: [] } : {}),
           checks: [],
           paused: false,
           preparedAt: null,
@@ -143,6 +154,12 @@ export async function agreements(
         if (!r.progress || r.task === null) throw new Conflict();
         if (action === "end" && r.status === "cancelled") return r.task;
         if (now() >= r.dueAt || r.status === "cancelled") throw new Conflict();
+        if (
+          action !== "end" &&
+          (r.status === "ready" || r.progress.paused === (action === "pause"))
+        )
+          return r.task;
+        r.progress.actions?.push({ at: now(), action });
         if (action === "end") {
           r.status = "cancelled";
           r.progress.reason = "ended";

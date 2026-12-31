@@ -128,7 +128,13 @@ export async function readReport(harness: Harness, occurrence: string) {
     dueAt,
     deliveredAt,
     ...(p
-      ? { checks: p.checks, paused: p.paused, reason: p.reason, preparedAt: p.preparedAt }
+      ? {
+          ...(p.accepted ? { accepted: p.accepted, actions: p.actions ?? [] } : {}),
+          checks: p.checks,
+          paused: p.paused,
+          reason: p.reason,
+          preparedAt: p.preparedAt,
+        }
       : {}),
     body: status === "delivered" ? report.body : null,
   };

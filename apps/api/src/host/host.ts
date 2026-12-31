@@ -3,6 +3,9 @@ import { eq, and } from "drizzle-orm";
 import {
   Conflict,
   openWriter,
+  editSpace,
+  overview,
+  type Edit,
   viewReport,
   type Permit,
   type Source,
@@ -201,7 +204,14 @@ export function spaceHost(
           await request.valid();
           await check();
           try {
-            if (cmd.action === "schedule") {
+            if (cmd.action === "confirm") {
+              await writer.confirm(
+                cmd.occurrence,
+                cmd.version,
+                grant.id,
+                digest(JSON.stringify([grant.id, cmd.occurrence, cmd.version])),
+              );
+            } else if (cmd.action === "schedule") {
               const plan = {
                 occurrence: cmd.occurrence,
                 dueAt: cmd.dueAt,
@@ -267,6 +277,21 @@ export function spaceHost(
       inflight.delete(key);
     }
   }
+  async function desk(owner: string) {
+    return serialize(owner, true, async () => overview(config.disk, await queue.locate(owner)));
+  }
+  async function edit(owner: string, change: Edit, valid: () => Promise<void>) {
+    return serialize(owner, true, async () => {
+      const space = await queue.locate(owner);
+      await valid();
+      try {
+        return await editSpace(config.disk, space, change, now);
+      } catch (error) {
+        if (error instanceof Conflict) throw new Changed();
+        throw error;
+      }
+    });
+  }
   async function read(owner: string, key: string) {
     return serialize(owner, true, async () =>
       viewReport(config.disk, await queue.locate(owner), key),
@@ -328,6 +353,6 @@ export function spaceHost(
     clearTimeout(timer);
     await Promise.allSettled([...inflight.values(), ...lanes.values(), scan, loopRun]);
   }
-  return { dispatch, read, start, close, scanOnce, stats, rebuild: queue.rebuild };
+  return { dispatch, desk, edit, read, start, close, scanOnce, stats, rebuild: queue.rebuild };
 }
 export type SpaceHost = ReturnType<typeof spaceHost>;

@@ -1,11 +1,15 @@
 import { link, lstat, mkdtemp, open, readFile, realpath, rm, unlink } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { join, resolve } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, defineExtension, Harness } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
-import { openNodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
+import {
+  NodeSqliteDatabase,
+  openNodeSqliteDatabase,
+} from "@earendil-works/pi-durable/storage/sqlite/node";
 import { deliverReport, readReport } from "./delivery.ts";
 
 export type Volume = { directory: string; node: string; volume: string };
@@ -97,23 +101,50 @@ export async function ensureSpace(v: Volume, s: Space) {
   (await verified(file, s)).close();
 }
 
+export async function exclusive(v: Volume, s: Space) {
+  if (!s.active) throw new Error("Inactive space");
+  await ensureSpace(v, s);
+  // URI mode=rw forbids creation even if the file disappears after validation.
+  const uri = pathToFileURL(join(v.directory, `space-${s.id}.sqlite`)).href + "?mode=rw";
+  const raw = new DatabaseSync(uri, { timeout: 0 });
+  try {
+    raw.exec("PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE; COMMIT;");
+    if (
+      !raw
+        .prepare("SELECT 1 FROM omm_space_identity WHERE id=? AND marker=? AND node=? AND volume=?")
+        .get(s.id, s.marker, s.node, s.volume)
+    )
+      throw new Error("Space mismatch");
+    return raw;
+  } catch (error) {
+    raw.close();
+    throw error;
+  }
+}
+
 // Pi initializes storage on open. Use a consistent private copy so a view has
 // no path to mutate the original database or advance an overdue task.
-export async function viewReport(v: Volume, s: Space, occurrence: string) {
+export async function snapshot<T>(
+  v: Volume,
+  s: Space,
+  read: (h: Harness, db: DatabaseSync) => Promise<T>,
+  held?: DatabaseSync,
+) {
   if (!s.active) throw fail();
   const file = await location(v, s);
   const tmp = await mkdtemp(join(v.directory, ".view-"));
   const path = join(tmp, "snapshot.sqlite");
   try {
-    const source = await verified(file, s);
+    const source = held ?? (await verified(file, s));
     try {
       await backup(source, path);
     } finally {
-      source.close();
+      if (!held) source.close();
     }
     const registry = createRegistry();
     registry.install(defineExtension({ name: "omm", tasks: [deliverReport] }));
-    const db = await openNodeSqliteDatabase(path);
+    const notes = new DatabaseSync(path);
+    const db = new NodeSqliteDatabase(notes);
     let harness: Harness;
     try {
       harness = await Harness.open(
@@ -126,11 +157,15 @@ export async function viewReport(v: Volume, s: Space, occurrence: string) {
       throw error;
     }
     try {
-      return await readReport(harness, occurrence);
+      return await read(harness, notes);
     } finally {
       await harness.close(context);
     }
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+}
+
+export function viewReport(v: Volume, s: Space, occurrence: string) {
+  return snapshot(v, s, (h) => readReport(h, occurrence));
 }
