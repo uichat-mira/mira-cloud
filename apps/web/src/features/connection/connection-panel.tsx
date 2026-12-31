@@ -26,7 +26,7 @@ const states: Record<ConnectionView["kind"], { title: string; explanation: strin
   },
   ready: {
     title: "基础设施已就绪",
-    explanation: "API 与 PostgreSQL 均可连接；用户登录、Agent 和任务执行仍未接入。",
+    explanation: "API 与 PostgreSQL 均可连接。登录状态请在私人空间查看，委托执行尚未开放。",
   },
 };
 

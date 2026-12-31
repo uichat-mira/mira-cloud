@@ -4,8 +4,10 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /workspace
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY packages/omm-runtime/package.json packages/omm-runtime/package.json
 COPY apps/api/package.json apps/api/package.json
 RUN pnpm install --frozen-lockfile --filter @mira-cloud/api...
+COPY packages/omm-runtime/ packages/omm-runtime/
 COPY apps/api/ apps/api/
 RUN pnpm --filter @mira-cloud/api build && \
     pnpm --filter @mira-cloud/api deploy --legacy --prod /out

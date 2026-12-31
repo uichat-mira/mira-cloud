@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -186,6 +187,10 @@ export function ModalShell({
   const showTitle = Boolean(title) || showCloseButton;
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
+  // The latest callback may change on each keystroke. Keep focus in the editor.
+  const escape = useEffectEvent(() => {
+    if (closable && enableEscapeClose) onClose();
+  });
 
   useEffect(() => {
     if (!open) {
@@ -211,9 +216,9 @@ export function ModalShell({
     initialFocus.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && closable && enableEscapeClose) {
+      if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        escape();
         return;
       }
 
@@ -246,7 +251,7 @@ export function ModalShell({
         previousFocus.focus();
       }
     };
-  }, [closable, enableEscapeClose, onClose, open]);
+  }, [open]);
 
   if (!open) {
     return null;

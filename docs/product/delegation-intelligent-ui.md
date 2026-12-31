@@ -151,7 +151,7 @@
 
 [Workbench 产品合同](./workbench.md)维护入口、对象和权限边界。本文件维护交代与托管的详细验收条件。默认晨报从工作台进入，详审通过 `/new` 进入。原型使用 json-render、Milkdown 和预设数据演示字段、批注、历史与候选差异。演示计时、示例报告及本标签页的保存回执仅用于交互走查。演示控制允许从未改动的默认示例预览后续时刻，该操作可模拟接手，但不能作为通过正常审阅路径或真实授权的证据。
 
-真实模型生成与流式传输、云端原子写入和幂等对账、持久调度、真实投递及 Desktop 交接仍须独立验证。组件锚点、复杂差异、手机选区及辅助技术兼容性不能仅凭示例判定通过。详见[技术验证清单](./delegation-technical-validation.md)及[Diff UI 实现记录](../research/delegation/10-diff-ui-fixture-implementation.md)。
+[05 隔离版](../architecture/omm-05-planning.md)使用本机模型生成草案，提供流式预览、追问、修订比较、三项核对与私人版本记录。本人留言、本机运行检查和已绑定只读来源的[资料采集](../architecture/omm-05-sources.md)可提交至 04 宿主。公开环境的模型运行、云端原子写入和幂等对账、持久调度、真实投递及 Desktop 交接仍须独立验证。组件锚点、复杂差异、手机选区及辅助技术兼容性不能仅凭示例判定通过。详见[技术验证清单](./delegation-technical-validation.md)及[Diff UI 实现记录](../research/delegation/10-diff-ui-fixture-implementation.md)。
 
 参考：
 

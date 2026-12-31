@@ -8,7 +8,7 @@ Mira Cloud is the future independent, continuously available agent workspace, gr
 
 ## Engineering base (implemented)
 
-This repository now has a reproducible **Node 24 / pnpm 10 / TypeScript strict** workspace scaffold. It contains a Hono API, responsive React Web shell and Drizzle/PostgreSQL persistence, plus a **prod-only Tencent deployment path**. This does **not** establish Cloud Auth business login, Cloud Pi execution integration or a live authenticated work product.
+This repository now has a reproducible **Node 24 / pnpm 10 / TypeScript strict** workspace scaffold. It contains a Hono API, responsive React Web shell and Drizzle/PostgreSQL persistence, plus a **prod-only Tencent deployment path**. [OMM 03](docs/architecture/omm-03-identity.md) adds an opt-in Cloud Auth integration and private space reads for isolated accounts. Hosted execution and production sign-in remain disabled.
 
 Prerequisites: Node.js 24 and Corepack. pnpm is pinned by `packageManager` in `package.json`.
 

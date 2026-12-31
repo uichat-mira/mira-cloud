@@ -1,0 +1,1 @@
+ALTER TABLE "omm_spaces" ADD COLUMN "hosting_epoch" uuid DEFAULT gen_random_uuid() NOT NULL;

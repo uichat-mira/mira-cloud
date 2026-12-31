@@ -5,21 +5,23 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "pnpm --filter @mira-cloud/omm-runtime build && tsx watch src/server.ts",
     "start": "node dist/server.js",
-    "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "pnpm --filter @mira-cloud/omm-runtime build && tsc -p tsconfig.build.json",
+    "typecheck": "pnpm --filter @mira-cloud/omm-runtime build && tsc --noEmit -p tsconfig.json",
     "lint": "eslint src tests",
     "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\" \"tsconfig*.json\" \"package.json\" \"drizzle.config.ts\"",
-    "test:unit": "NODE_USE_ENV_PROXY=0 vitest run --exclude \"tests/integration/**\"",
+    "test:unit": "pnpm --filter @mira-cloud/omm-runtime build && NODE_USE_ENV_PROXY=0 vitest run --exclude \"tests/integration/**\"",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm build",
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
     "db:migrate": "drizzle-kit migrate",
-    "test:integration": "NODE_USE_ENV_PROXY=0 vitest run tests/integration"
+    "test:integration": "pnpm --filter @mira-cloud/omm-runtime build && NODE_USE_ENV_PROXY=0 vitest run tests/integration"
   },
   "dependencies": {
+    "@earendil-works/pi-mcp": "1.12.0",
     "@hono/node-server": "2.1.6",
+    "@mira-cloud/omm-runtime": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.17",
     "pg": "8.23.1",

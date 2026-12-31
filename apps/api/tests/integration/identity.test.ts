@@ -1,0 +1,1022 @@
+import { newsFixture } from "./source-fixture.js";
+import { usage, Limit, Pending } from "../../src/host/usage.js";
+import { wakeIndex, Lost } from "../../src/host/queue.js";
+import type { SpaceHost, Stage } from "../../src/host/host.js";
+import { fork } from "node:child_process";
+import { randomUUID, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createApp } from "../../src/app.js";
+import { createDbContext } from "../../src/db/client.js";
+import { browsers, spaces, terminals } from "../../src/db/schema.js";
+import {
+  configuration,
+  DeploymentRejected,
+  digest,
+  Expired,
+  ownerOf,
+  platform,
+  random,
+  Reconnect,
+  type Tokens,
+} from "../../src/identity/platform.js";
+import { identity } from "../../src/identity/routes.js";
+import { store } from "../../src/identity/store.js";
+import { hosting } from "../../src/identity/hosting.js";
+
+const admin = createDbContext()!;
+const role = "omm_test_" + randomBytes(8).toString("hex");
+const connection = new URL(process.env["DATABASE_URL"]!);
+connection.searchParams.set("options", "-c role=" + role);
+const env = {
+  ...process.env,
+  DATABASE_URL: connection.href,
+  DB_POOL_MAX: "1",
+  OMM_ORIGIN: "https://space.example",
+  MIRA_AUTH_ORIGIN: "https://auth.example",
+  MIRA_CLOUD_CLIENT: "mira-cloud:omm",
+  MIRA_CLOUD_DEPLOYMENT: "omm-local",
+  MIRA_CLOUD_KEY: random(),
+  OMM_SEAL_KEY: random(),
+  OMM_SPACE_ROOT: "/",
+  OMM_NODE: "test-" + randomBytes(5).toString("hex"),
+  OMM_VOLUME: randomUUID(),
+};
+const ctx = createDbContext(env)!;
+let now = Date.now();
+const clock = () => now;
+const cfg = configuration(env);
+const db = store(ctx.db, cfg);
+const owner = (subject: string) => ownerOf({ issuer: "mira:cloud-auth", subject });
+const accounts = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()] as const;
+const [alice, bob, carol, dave, ellen] = accounts;
+const active = new Map<string, Tokens>();
+const codes = new Map<string, Tokens>();
+const refreshed = new Set<string>();
+let unavailable = false;
+let enabled: string[] = [];
+let manifestRevision = 1;
+let lost = false,
+  rotations = 0;
+function issue(subject: string, offline: boolean, id: string = randomUUID()): Tokens {
+  const base = {
+    issuer: "mira:cloud-auth",
+    subject,
+    audience: cfg.client,
+    deploymentId: cfg.deployment,
+    terminalId: id,
+    expiresAt: new Date(now + 3600000).toISOString(),
+    access_token: "mta_v1." + random(),
+    token_type: "Bearer",
+    expires_in: 3600,
+  } as const;
+  const t: Tokens = offline
+    ? {
+        ...base,
+        purpose: "offline",
+        scope: "offline_access",
+        refresh_token: "mtr_v1." + random(),
+        refreshExpiresAt: new Date(now + 86400000).toISOString(),
+        refreshAbsoluteExpiresAt: "2099-01-01T00:00:00.000Z",
+      }
+    : { ...base, purpose: "interactive" };
+  active.set(t.access_token, t);
+  return t;
+}
+function verify(token: string) {
+  const t = active.get(token);
+  if (!t) return new Response(null, { status: 401 });
+  const { issuer, subject, audience, deploymentId, terminalId, purpose, expiresAt } = t;
+  return Response.json({ issuer, subject, audience, deploymentId, terminalId, purpose, expiresAt });
+}
+async function rotate(token: string) {
+  rotations++;
+  const old = [...active.values()].find(
+    (t) => t.purpose === "offline" && t.refresh_token === token,
+  );
+  if (!old || refreshed.has(token)) return new Response(null, { status: 400 });
+  refreshed.add(token);
+  active.delete(old.access_token);
+  const fresh = issue(old.subject, true, old.terminalId);
+  await delay(80);
+  if (lost) throw new Error("lost response");
+  return Response.json(fresh);
+}
+const news = newsFixture();
+const send: typeof fetch = async (url, init) => {
+  const headers = new Headers(init?.headers);
+  if (headers.get("x-mira-cloud-key") !== env.MIRA_CLOUD_KEY) throw new Error("wrong client");
+  const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
+  const access = headers.get("authorization")?.slice(7) ?? "";
+  if (String(url).endsWith("/session"))
+    return unavailable ? new Response(null, { status: 503 }) : verify(access);
+  if (String(url).endsWith("/services/instance-news/news/credential")) {
+    if (!active.has(access) || !enabled.includes("news"))
+      return new Response(null, { status: 403 });
+    return news.issue(body, now);
+  }
+  if (String(url).endsWith("/services")) {
+    const entries = enabled.map((serviceId) => ({
+      appId: "instance-" + serviceId,
+      serviceId,
+      revision: 1,
+      manifestRevision,
+      resource: "https://" + serviceId + ".example/mcp",
+    }));
+    return Response.json({
+      services: entries.map((e) => ({
+        ...e,
+        name: e.serviceId,
+        projectId: e.serviceId,
+        appName: e.serviceId,
+        type: "mcp",
+        scopes: [],
+        protocol: {
+          name: "mcp",
+          version: "2026-07-28",
+          endpoint: e.serviceId === "news" ? e.resource + "/http" : e.resource,
+        },
+      })),
+      compatibility: entries.map((e) => ({
+        ...e,
+        status: "available",
+        reason: "unrestricted",
+        compatibilityRevision: digest(e.appId),
+      })),
+    });
+  }
+  if (String(url).endsWith("/revoke")) {
+    for (const t of active.values())
+      if (
+        t.access_token === body["token"] ||
+        (t.purpose === "offline" && t.refresh_token === body["token"])
+      )
+        active.delete(t.access_token);
+    return new Response(null, { status: 200 });
+  }
+  if (body["refresh_token"]) return rotate(body["refresh_token"]);
+  const code = body["code"] ?? "";
+  const t = codes.get(code);
+  codes.delete(code);
+  return t ? Response.json(t) : new Response(null, { status: 400 });
+};
+const host = hosting(db, platform(cfg, send, clock), clock);
+const modelInputs: string[] = [];
+const model = {
+  name: "isolated",
+  async generate({ input, preview }: { input: string; preview: (s: string) => void }) {
+    modelInputs.push(input);
+    const text = JSON.stringify({ goal: "带钥匙", kind: "note", focus: "", question: "" });
+    preview(text);
+    return { text, inputTokens: 20, outputTokens: 12 };
+  },
+};
+let app: ReturnType<typeof createApp>;
+let runner: SpaceHost;
+let observe: ((stage: Stage) => Promise<void>) | undefined;
+const slots = new Set<string>();
+beforeAll(async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), "omm-t3-")));
+  cfg.disk.directory = env.OMM_SPACE_ROOT = directory;
+  await writeFile(join(directory, ".omm-volume"), cfg.disk.volume);
+  await admin.pool.query("CREATE ROLE " + role + " NOLOGIN NOSUPERUSER NOBYPASSRLS");
+  await admin.pool.query(
+    "GRANT SELECT,INSERT,UPDATE,DELETE ON omm_spaces,omm_terminals,omm_browsers TO " + role,
+  );
+  await admin.pool.query("GRANT SELECT,INSERT,UPDATE ON omm_wakes,omm_charges TO " + role);
+  await admin.pool.query("GRANT SELECT ON omm_host_inventory TO " + role);
+  const id = await identity(
+    ctx.db,
+    cfg,
+    send,
+    clock,
+    { observe: (s) => observe?.(s), serviceFetch: news.serviceFetch },
+    undefined,
+    model,
+  );
+  runner = id.host!;
+  app = createApp({ identity: id });
+});
+afterAll(async () => {
+  await runner?.close();
+  await ctx.close();
+  if (env.OMM_SPACE_ROOT !== "/") await rm(env.OMM_SPACE_ROOT, { recursive: true });
+  await admin.pool.query("DELETE FROM omm_browsers WHERE slot=ANY($1)", [[...slots]]);
+  await admin.pool.query("DELETE FROM omm_wakes WHERE node=$1", [cfg.disk.node]);
+  await admin.pool.query("REVOKE ALL ON omm_wakes,omm_charges,omm_host_inventory FROM " + role);
+  for (const table of ["omm_charges", "omm_terminals", "omm_spaces"])
+    await admin.pool.query("DELETE FROM " + table + " WHERE owner=ANY($1)", [accounts.map(owner)]);
+  await admin.pool.query("REVOKE ALL ON omm_spaces,omm_terminals,omm_browsers FROM " + role);
+  await admin.pool.query("DROP ROLE " + role);
+  await admin.close();
+});
+function browser() {
+  let cookie = "",
+    epoch = "";
+  const call = (path: string, method = "GET", origin = cfg.origin) =>
+    app.request("/api/v1/" + path, {
+      method,
+      headers: { origin, cookie, "x-omm-request": "1", "x-omm-session": epoch },
+    });
+  async function login(
+    subject: string,
+    offline = false,
+    wrong = false,
+    beforeCallback?: () => Promise<void>,
+  ) {
+    const response = await call(offline ? "auth/offline" : "auth/login", "POST");
+    expect(response.status).toBe(200);
+    if (!offline) {
+      const raw = response.headers.get("set-cookie")!;
+      expect(raw).toContain("Secure");
+      expect(raw).toContain("HttpOnly");
+      cookie = raw.split(";")[0]!;
+      slots.add(digest(cookie.split("=")[1]!));
+    }
+    const url = new URL(((await response.json()) as { url: string }).url);
+    expect(url.searchParams.has("scope")).toBe(offline);
+    const code = "mca_v1." + randomBytes(16).toString("base64url") + "." + random();
+    const t = issue(subject, offline);
+    codes.set(code, t);
+    const path = "auth/callback?code=" + code + "&state=";
+    expect((await call(path + random())).headers.get("location")).toContain("failed");
+    expect(codes.has(code)).toBe(true);
+    const valid = path + url.searchParams.get("state");
+    await beforeCallback?.();
+    const result = await call(valid);
+    expect(result.headers.get("location")).toBe("/account?result=" + (wrong ? "failed" : "ok"));
+    expect((await call(valid)).headers.get("location")).toContain("failed");
+    if (!wrong) {
+      const status = await call("session");
+      const text = await status.text();
+      expect(status.status).toBe(200);
+      expect(text).not.toMatch(/mta_v1|mtr_v1|refresh_token/);
+      const data = JSON.parse(text) as { epoch: string; subject: string };
+      expect(data.subject).toBe(subject);
+      epoch = data.epoch;
+    }
+    return { owner: owner(subject), id: t.terminalId };
+  }
+  const post = async (body: unknown, path = "briefings") =>
+    app.request("/api/v1/" + path, {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: {
+        origin: cfg.origin,
+        cookie,
+        "x-omm-request": "1",
+        "x-omm-session": epoch,
+        "content-type": "application/json",
+      },
+    });
+  return { login, call, post };
+}
+
+it("provisions once, scopes a reused connection, denies foreign identifiers and keeps the browser opaque", async () => {
+  const a = browser(),
+    b = browser();
+  await Promise.all([a.login(alice), browser().login(alice), b.login(bob)]);
+  const ids: string[] = [];
+  for (const subject of [alice, bob, alice]) {
+    const rows = await db.scoped({ owner: owner(subject) }, (tx) => tx.select().from(spaces));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.owner).toBe(owner(subject));
+    ids.push(rows[0]!.id);
+    expect(await ctx.db.select().from(spaces)).toEqual([]);
+  }
+  expect(ids[0]).toBe(ids[2]);
+  expect(ids[0]).not.toBe(ids[1]);
+  expect(await ctx.db.select().from(browsers)).toEqual([]);
+  await expect(
+    db.scoped({ owner: owner(alice) }, (tx) => tx.update(spaces).set({ owner: "wrong" })),
+  ).rejects.toThrow();
+  expect((await a.call("reports/unknown")).status).toBe(404);
+  // Seed two legacy reports directly to verify that the HTTP read path stays compatible.
+  const { openPrivateSpace } = await import("../../../../packages/omm-runtime/dist/space.js");
+  const occurrence = "day/1";
+  for (const [i, body] of ["A's private report", "B's private report"].entries()) {
+    let time = 100;
+    const space = await openPrivateSpace(cfg.disk.directory, ids[i]!, {
+      now: () => time,
+      onWake: () => {},
+    });
+    try {
+      await space.schedule({ occurrence, dueAt: 200 });
+      await space.prepare(occurrence, body);
+      time = 250;
+      space.resume();
+      await space.cancel(occurrence);
+    } finally {
+      await space.close();
+    }
+  }
+  const path = "reports/" + encodeURIComponent(occurrence);
+  expect(await (await a.call(path)).json()).toMatchObject({ body: "A's private report" });
+  expect(await (await b.call(path)).json()).toMatchObject({ body: "B's private report" });
+  expect((await b.call(path + "?space=" + ids[0])).status).toBe(403);
+  expect((await b.call("services?owner=" + alice)).status).toBe(403);
+
+  expect((await b.call("auth/logout", "POST", "https://other.example")).status).toBe(403);
+  expect((await a.call("session")).headers.get("cache-control")).toContain("no-store");
+  await a.login(bob, true, true);
+  expect(await db.scoped({ owner: owner(bob) }, (tx) => tx.select().from(terminals))).toEqual([]);
+  const grant = await a.login(alice, true);
+  expect((await a.call("auth/logout", "POST")).status).toBe(204);
+  expect((await a.call("session")).status).toBe(401);
+  expect((await host.access(grant)).subject).toBe(alice);
+  const replacement = browser();
+  await replacement.login(alice);
+  const next = await replacement.login(alice, true);
+  await expect(host.access(grant)).rejects.toThrow(Expired);
+  const stale = browser();
+  await stale.login(alice);
+  const late = await stale.login(alice, true, true, async () => {
+    expect((await replacement.call("auth/stop", "POST")).status).toBe(204);
+  });
+  await expect(host.access(late)).rejects.toThrow(Expired);
+  await expect(host.access(next)).rejects.toThrow(Expired);
+  expect((await replacement.call("services")).status).toBe(200);
+  const rows = await admin.pool.query("SELECT binding FROM omm_browsers WHERE slot=ANY($1)", [
+    [...slots],
+  ]);
+  expect(JSON.stringify(rows.rows)).not.toMatch(/mta_v1|mtr_v1|access_token/);
+  await expect(store(admin.db, cfg).ready()).rejects.toThrow();
+});
+
+it("merges 50 demands across two processes, never retries a lost result or a crashed claim", async () => {
+  async function grant(subject: string) {
+    const b = browser();
+    await b.login(subject);
+    const g = await b.login(subject, true);
+    await b.call("auth/logout", "POST");
+    return g;
+  }
+  const c = await grant(carol),
+    d = await grant(dave),
+    e = await grant(ellen);
+  now += 3601000;
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += String(chunk);
+    const response =
+      req.method === "POST"
+        ? await rotate((JSON.parse(body) as { refresh_token: string }).refresh_token)
+        : verify(req.headers.authorization?.slice(7) ?? "");
+    res.writeHead(response.status, { "content-type": "application/json" });
+    res.end(await response.text());
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error();
+  const url = "http://127.0.0.1:" + addr.port;
+  async function workers(g: typeof c, crash = false) {
+    const children = Array.from({ length: crash ? 1 : 2 }, () =>
+      fork(new URL("../fixtures/refresh-worker.ts", import.meta.url), [], {
+        env,
+        execArgv: ["--import", "tsx"],
+      }),
+    );
+    const done = Promise.all(children.map((child) => once(child, "exit")));
+    try {
+      await Promise.all(
+        children.map((child) =>
+          Promise.race([
+            once(child, "message"),
+            once(child, "exit").then(() => {
+              throw new Error("worker startup failed");
+            }),
+          ]),
+        ),
+      );
+      for (const child of children) child.send({ ...g, url, crash, time: now });
+      expect((await done).map((x) => x[0])).toEqual(crash ? [79] : [0, 0]);
+    } finally {
+      for (const child of children) if (child.exitCode === null) child.kill();
+    }
+  }
+  try {
+    const rejected = hosting(
+      db,
+      platform(
+        cfg,
+        async () =>
+          Response.json({ error: { code: "OAUTH_UNAUTHORIZED_CLIENT" } }, { status: 401 }),
+        clock,
+      ),
+      clock,
+    );
+    await expect(rejected.access(c)).rejects.toThrow(DeploymentRejected);
+    expect(rotations).toBe(0);
+    await workers(c);
+    expect(rotations).toBe(1);
+    const [row] = await db.scoped(c, (tx) =>
+      tx.select().from(terminals).where(eq(terminals.id, c.id)),
+    );
+    expect(row?.version).toBe(2);
+    expect(row?.sealed).not.toContain("mtr_v1");
+    await workers(d, true);
+    now += 16000;
+    await expect(host.access(d)).rejects.toThrow(Reconnect);
+    expect(rotations).toBe(2);
+    lost = true;
+    await expect(host.access(e)).rejects.toThrow(Reconnect);
+    lost = false;
+    await expect(host.access(e)).rejects.toThrow(Reconnect);
+    expect(rotations).toBe(3);
+    expect((await host.access(c)).subject).toBe(carol);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}, 30000);
+
+it("accepts 100 identical POSTs, fences stale closes and recovers a missing index without advancing a cold view", async () => {
+  const a = browser(),
+    b = browser();
+  await a.login(alice);
+  await b.login(bob);
+  const cmd = {
+    action: "schedule",
+    occurrence: "receipt-1",
+    dueAt: now + 20000,
+    content: { kind: "receipt", body: "A only" },
+  };
+  expect((await a.post(cmd)).status).toBe(409);
+  await a.login(alice, true);
+  await b.login(bob, true);
+  const responses = await Promise.all(Array.from({ length: 100 }, () => a.post(cmd)));
+  expect(new Set(responses.map((r) => r.status))).toEqual(new Set([200]));
+  expect((await a.post({ ...cmd, content: { kind: "receipt", body: "other" } })).status).toBe(409);
+  expect((await a.post({ ...cmd, owner: bob })).status).toBe(400);
+  expect((await b.post({ ...cmd, content: { kind: "receipt", body: "B only" } })).status).toBe(200);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const ownerA = owner(alice);
+  const target = { owner: ownerA, spaceId: (await index.locate(ownerA)).id };
+  const row = async () =>
+    (await admin.pool.query("select * from omm_wakes where space_id=$1", [target.spaceId])).rows[0];
+  expect((await row()).next_wake_at.getTime()).toBe(cmd.dueAt);
+  now = cmd.dueAt + 10;
+  expect(await (await a.call("reports/receipt-1")).json()).toMatchObject({
+    body: null,
+    status: "ready",
+  });
+  expect((await row()).next_wake_at.getTime()).toBe(cmd.dueAt);
+  await runner.scanOnce();
+  expect(await (await a.call("reports/receipt-1")).json()).toMatchObject({
+    body: "A only",
+    deliveredAt: now,
+  });
+  expect(await (await b.call("reports/receipt-1")).json()).toMatchObject({
+    body: "B only",
+    deliveredAt: now,
+  });
+  for (const phase of ["settled", "closing", "closed"]) {
+    observe = async (stage) => {
+      if (stage === phase) await index.signal(target);
+    };
+    expect((await a.post(cmd)).status).toBe(200);
+    expect((await row()).dirty).toBe(true);
+    observe = undefined;
+    await runner.scanOnce();
+    expect((await row()).dirty).toBe(false);
+  }
+  const old = await index.claim(target, true);
+  await admin.pool.query(
+    "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1",
+    [target.spaceId],
+  );
+  const latest = await index.claim(target, true);
+  await expect(index.finish(old, null)).rejects.toThrow(Lost);
+  await index.finish(latest, null);
+  await admin.pool.query("delete from omm_wakes where node=$1", [cfg.disk.node]);
+  expect(await runner.rebuild()).toBeGreaterThanOrEqual(2);
+  await runner.scanOnce();
+  expect((await row()).dirty).toBe(false);
+  expect((await a.call("reports/receipt-1")).status).toBe(200);
+  expect(runner.stats()).toEqual({ active: 0, lanes: 0, foreground: 0, pending: 0, backlog: 0 });
+}, 30000);
+
+it("serializes the last available budget and retains an unknown result until reconciliation", async () => {
+  const meter = usage(db, clock);
+  const attempt = { owner: owner(alice), occurrence: "budget", operation: "send" };
+  let calls = 0;
+  const send = async () => {
+    calls++;
+    throw new Error("response lost");
+  };
+  await expect(meter.attempt(attempt, 6, 10, send)).rejects.toThrow("response lost");
+  await expect(meter.attempt(attempt, 6, 10, send)).rejects.toThrow(Pending);
+  await expect(meter.attempt({ ...attempt, operation: "next" }, 5, 10, send)).rejects.toThrow(
+    Limit,
+  );
+  expect(calls).toBe(1);
+  await meter.settle(attempt, 3);
+  const attempts = await Promise.allSettled(
+    Array.from({ length: 8 }, (_, i) =>
+      meter.attempt({ ...attempt, operation: "final-" + i }, 7, 10, async () => ({
+        value: "ok",
+        actual: 7,
+      })),
+    ),
+  );
+  expect(attempts.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(attempts.filter((r) => r.status === "rejected" && r.reason instanceof Limit)).toHaveLength(
+    7,
+  );
+});
+
+it("rediscovers killed writers and keeps the original receipt when the process dies after delivery", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const space = await index.locate(owner(alice));
+  const server = createServer((req, res) => {
+    const token = req.headers.authorization?.slice(7) ?? "";
+    void (async () => {
+      const r = verify(token);
+      res.writeHead(r.status, { "content-type": "application/json" });
+      res.end(await r.text());
+    })();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error();
+  const origin = "http://127.0.0.1:" + addr.port;
+  async function kill(stage: Stage, key: string, delivery = false) {
+    const processChild = fork(new URL("../fixtures/kill-host.ts", import.meta.url), [], {
+      env,
+      execArgv: ["--import", "tsx"],
+    });
+    const exit = once(processChild, "exit");
+    processChild.send({ stage, time: now, origin, owner: owner(alice), key, delivery });
+    try {
+      expect(await exit).toEqual([null, "SIGKILL"]);
+    } finally {
+      if (processChild.exitCode === null && !processChild.signalCode) processChild.kill();
+    }
+    await admin.pool.query(
+      "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1 and writer is not null",
+      [space.id],
+    );
+    await runner.scanOnce();
+  }
+  try {
+    for (const stage of [
+      "claim",
+      "open",
+      "commit",
+      "settled",
+      "closing",
+      "closed",
+      "indexed",
+    ] as const) {
+      const occurrence = "fault-" + stage;
+      await kill(stage, occurrence);
+      const read = await a.call("reports/" + occurrence);
+      expect(read.status, stage).toBe(["claim", "open"].includes(stage) ? 404 : 200);
+      expect(
+        (
+          await a.post({
+            action: "schedule",
+            occurrence,
+            dueAt: now + 10000,
+            content: { kind: "receipt", body: "persisted" },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    now += 12000;
+    const deliveredAt = now;
+    await kill("settled", "fault-commit", true);
+    now += 30000;
+    await runner.scanOnce();
+    for (const stage of ["claim", "open", "commit", "settled", "closing", "closed", "indexed"]) {
+      expect(await (await a.call("reports/fault-" + stage)).json()).toMatchObject({
+        body: "persisted",
+        deliveredAt,
+      });
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}, 60000);
+
+it("fails closed on lost index writes or identity service and revokes only the affected sibling", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  enabled = ["news", "mail"];
+  const dueAt = now + 60000;
+  const plan = (id: string) => ({
+    action: "schedule",
+    occurrence: "source-" + id,
+    dueAt,
+    source: { appId: "instance-" + id, serviceId: id },
+    content: { kind: "receipt", body: id },
+  });
+  await admin.pool.query("REVOKE UPDATE ON omm_wakes FROM " + role);
+  try {
+    expect((await a.post(plan("mail"))).status).toBe(503);
+    expect((await a.call("reports/source-mail")).status).toBe(404);
+  } finally {
+    await admin.pool.query("GRANT UPDATE ON omm_wakes TO " + role);
+  }
+  for (const id of enabled) expect((await a.post(plan(id))).status).toBe(200);
+  enabled = ["news"];
+  now = dueAt + 100;
+  unavailable = true;
+  try {
+    await runner.scanOnce();
+  } finally {
+    unavailable = false;
+  }
+  expect(await (await a.call("reports/source-news")).json()).toMatchObject({
+    status: "ready",
+    body: null,
+  });
+  now += 5000;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/source-mail")).json()).toMatchObject({
+    status: "cancelled",
+    body: null,
+    reason: "revoked",
+  });
+  expect(await (await a.call("reports/source-news")).json()).toMatchObject({
+    status: "delivered",
+    body: "news",
+    deliveredAt: now,
+  });
+  enabled = [];
+});
+
+it("keeps a new request received while close is in flight and rejects a failed close as clean", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const plan = (occurrence: string) => ({
+    action: "schedule",
+    occurrence,
+    dueAt: now + 30000,
+    content: { kind: "receipt", body: occurrence },
+  });
+  let second: Promise<Response> | undefined;
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const id = (await index.locate(owner(alice))).id;
+  const inspect = async () =>
+    (await admin.pool.query("select event_seq,dirty from omm_wakes where space_id=$1", [id]))
+      .rows[0];
+  observe = async (stage) => {
+    if (stage !== "closing") return;
+    observe = undefined;
+    const before = (await inspect()).event_seq;
+    second = a.post(plan("arrived"));
+    for (let i = 0; i < 200; i++) {
+      if ((await inspect()).event_seq > before) return;
+      await delay(5);
+    }
+    throw new Error("event missing");
+  };
+  expect((await a.post(plan("original"))).status).toBe(200);
+  expect((await second)?.status).toBe(200);
+  observe = async (stage) => {
+    if (stage === "closed") throw new Error("lost close acknowledgement");
+  };
+  try {
+    expect((await a.post(plan("uncertain-close"))).status).toBe(503);
+  } finally {
+    observe = undefined;
+  }
+  expect((await inspect()).dirty).toBe(true);
+  now += 31000;
+  await runner.scanOnce();
+  for (const name of ["arrived", "original", "uncertain-close"]) {
+    expect(await (await a.call("reports/" + name)).json()).toMatchObject({
+      body: name,
+      deliveredAt: now,
+    });
+  }
+});
+
+it("does not take over an expired lease while the original SQLite writer remains alive", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const space = await index.locate(owner(alice));
+  const second = (await identity(ctx.db, cfg, send, clock, {})).host!;
+  const cmd = {
+    action: "schedule",
+    occurrence: "lease-fence",
+    dueAt: now + 10000,
+    content: { kind: "receipt", body: "one owner" },
+  };
+  let attempts = 0;
+  observe = async (stage) => {
+    if (stage !== "commit") return;
+    await admin.pool.query(
+      "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1",
+      [space.id],
+    );
+    attempts = await second.scanOnce();
+  };
+  try {
+    expect((await a.post(cmd)).status).toBe(503);
+    expect(attempts).toBe(1);
+    const row = (
+      await admin.pool.query("select dirty,fault from omm_wakes where space_id=$1", [space.id])
+    ).rows[0];
+    expect(row).toMatchObject({ dirty: true, fault: "unavailable" });
+  } finally {
+    observe = undefined;
+    await second.close();
+  }
+  expect((await a.post(cmd)).status).toBe(200);
+  now += 40000;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/lease-fence")).json()).toMatchObject({
+    body: "one owner",
+    status: "delivered",
+  });
+});
+
+it("a new offline grant cannot revive a stopped terminal's pending delivery", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const dueAt = now + 15000;
+  const plan = (occurrence: string) => ({
+    action: "schedule",
+    occurrence,
+    dueAt,
+    content: { kind: "receipt", body: occurrence },
+  });
+  expect((await a.post(plan("before-stop"))).status).toBe(200);
+  expect((await a.call("auth/stop", "POST")).status).toBe(204);
+  await a.login(alice, true);
+  expect((await a.post(plan("after-stop"))).status).toBe(200);
+  now = dueAt;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/before-stop")).json()).toMatchObject({
+    status: "cancelled",
+    reason: "revoked",
+    body: null,
+    deliveredAt: null,
+  });
+  expect(await (await a.call("reports/after-stop")).json()).toMatchObject({
+    status: "delivered",
+    body: "after-stop",
+    deliveredAt: dueAt,
+  });
+});
+
+it("persists drafts without hosting, freezes the accepted revision and isolates the desk", async () => {
+  const a = browser(),
+    b = browser();
+  await a.login(alice);
+  await b.login(bob);
+  await a.call("auth/stop", "POST");
+  const id = "work-" + randomUUID();
+  const draft = {
+    action: "save",
+    occurrence: id,
+    version: 0,
+    intent: "第一稿",
+    timing: "soon",
+    deadline: null,
+    sourceId: null,
+  };
+  const read = { action: "read", occurrence: id };
+  const save = (body: unknown) => a.post(body, "desk");
+  expect((await save({ ...draft, owner: bob })).status).toBe(400);
+  expect(await (await save(draft)).json()).toMatchObject({ version: 1 });
+  expect(await (await save(draft)).json()).toMatchObject({ version: 1 });
+  expect((await save({ ...draft, intent: "stale" })).status).toBe(409);
+  expect(await (await save({ ...draft, version: 1, intent: "把钥匙带上" })).json()).toMatchObject({
+    version: 2,
+  });
+  expect(await (await b.call("desk")).json()).toEqual({ items: [] });
+  const submit = { action: "confirm", occurrence: id, version: 2 };
+  expect((await a.post(submit)).status).toBe(409);
+  await a.login(alice, true);
+  expect((await a.post({ ...submit, version: 1 })).status).toBe(409);
+  const replies = await Promise.all(Array.from({ length: 10 }, () => a.post(submit)));
+  expect(new Set(replies.map((r) => r.status))).toEqual(new Set([200]));
+  const target = now + 120000;
+  expect((await save({ ...draft, version: 2 })).status).toBe(409);
+  expect((await save(read)).status).toBe(409);
+  now += 3000;
+  expect((await a.post(submit)).status).toBe(200);
+  const desk = async () => (await a.call("desk")).json();
+  expect(await desk()).toMatchObject({
+    items: [
+      {
+        intent: "把钥匙带上",
+        version: 2,
+        history: [{ intent: "第一稿" }],
+        seen: false,
+        report: { status: "ready", dueAt: target },
+      },
+    ],
+  });
+  now = target;
+  expect(await (await a.call("reports/" + id)).json()).toMatchObject({ body: null });
+  await runner.scanOnce();
+  expect(await (await a.call("reports/" + id)).json()).toMatchObject({
+    body: "把钥匙带上",
+    deliveredAt: now,
+  });
+  expect((await save(read)).status).toBe(200);
+  expect(await desk()).toMatchObject({ items: [{ seen: true, report: { status: "delivered" } }] });
+  const follow = { ...draft, occurrence: "work-" + randomUUID(), sourceId: id };
+  expect((await b.post(follow, "desk")).status).toBe(409);
+  expect((await save(follow)).status).toBe(200);
+  expect((await save({ ...follow, version: 1, intervalHours: 2 })).status).toBe(400);
+  const start = Math.ceil((now + 1 - 14 * 3600000) / 86400000) * 86400000 + 14 * 3600000;
+  const deadline = start + 11 * 3600000;
+  const night = { ...follow, version: 1, timing: "overnight", intervalHours: 2, deadline };
+  expect(await (await save(night)).json()).toMatchObject({ version: 2 });
+  expect((await a.post({ ...submit, occurrence: follow.occurrence })).status).toBe(200);
+  const action = async (action: string) =>
+    expect((await a.post({ action, occurrence: follow.occurrence })).status).toBe(200);
+  await action("pause");
+  for (let i = 11; i > 0; i -= 2) {
+    now = deadline - i * 3600000;
+    await runner.scanOnce();
+    if (i === 11) {
+      await a.login(alice);
+      await action("resume");
+    }
+  }
+  now = deadline - 300000;
+  await runner.scanOnce();
+  now = deadline;
+  await runner.scanOnce();
+  await a.login(alice);
+  await b.login(bob);
+  expect(await (await a.call("reports/" + follow.occurrence)).json()).toMatchObject({
+    status: "delivered",
+    body: expect.stringContaining("计划 6 次，按时检查 5 次，暂停跳过 1 次，错过 0 次"),
+    actions: [{ action: "pause" }, { action: "resume" }],
+  });
+  expect((await b.call("reports/" + id)).status).toBe(404);
+}, 30000);
+
+it("keeps streamed suggestions inert, guards referenced sources and requires review of the current plan", async () => {
+  const a = browser(),
+    b = browser();
+  const input = { intent: "两分钟后提醒我带钥匙", replies: [], sourceId: null };
+  expect((await a.post(input, "plans")).status).toBe(401);
+  await a.login(alice);
+  await a.login(alice, true);
+  await b.login(bob);
+  expect((await a.post({ ...input, apiKey: "forbidden" }, "plans")).status).toBe(400);
+  const before = await (await a.call("desk")).json();
+  const response = await a.post(input, "plans");
+  expect(response.headers.get("content-type")).toContain("ndjson");
+  expect(
+    (await response.text())
+      .trim()
+      .split("\n")
+      .map((s) => JSON.parse(s) as unknown),
+  ).toMatchObject([
+    { event: "start" },
+    { event: "preview", goal: "带钥匙" },
+    {
+      event: "complete",
+      plan: { timing: "soon", outline: { goal: "带钥匙" } },
+      usage: { input: 20, output: 12 },
+    },
+  ]);
+  expect(await (await a.call("desk")).json()).toEqual(before);
+  const occurrence = "work-" + randomUUID();
+  const save = {
+    action: "save",
+    occurrence,
+    intent: input.intent,
+    version: 0,
+    intervalHours: 1,
+    timing: "soon",
+    deadline: null,
+    sourceId: null,
+  };
+  const outline = { goal: "带钥匙", kind: "note", focus: "", question: "", replies: [] };
+  const cmd = { action: "confirm", occurrence, version: 1, reviewed: true };
+  expect(
+    (await a.post({ ...save, outline: { ...outline, kind: "research" } }, "desk")).status,
+  ).toBe(200);
+  expect((await a.post(cmd)).status).toBe(409);
+  expect(
+    (await a.post({ ...save, version: 1, outline: { ...outline, question: "带什么？" } }, "desk"))
+      .status,
+  ).toBe(200);
+  expect((await a.post({ ...cmd, version: 2 })).status).toBe(409);
+  expect((await a.post({ ...save, version: 2, outline }, "desk")).status).toBe(200);
+  expect((await a.post({ action: "confirm", occurrence, version: 3 })).status).toBe(409);
+  expect((await a.post({ ...cmd, version: 2 })).status).toBe(409);
+  expect((await a.post({ ...cmd, version: 3 })).status).toBe(200);
+  const ref = { ...input, intent: "接着上个成果继续", sourceId: occurrence };
+  expect((await a.post(ref, "plans")).status).toBe(409);
+  now += 120000;
+  await runner.scanOnce();
+  expect((await b.post(ref, "plans")).status).toBe(409);
+  expect(modelInputs).toHaveLength(1);
+  const done = await a.post(ref, "plans");
+  expect(await done.text()).toContain('"complete"');
+  expect(modelInputs[1]).toContain("带钥匙");
+  expect(modelInputs.join("")).not.toMatch(/mta_v1|mtr_v1|refresh_token|work-|OMM_SEAL_KEY/);
+}, 30000);
+
+it("discovers only on request, binds the owner and rechecks access on every private collection", async () => {
+  const a = browser(),
+    b = browser();
+  enabled = ["news"];
+  await a.login(alice);
+  await a.login(alice, true);
+  await b.login(bob);
+  await b.login(bob, true);
+  expect((await a.call("services")).status).toBe(200);
+  expect(news.methods).toEqual([]);
+  const target = { appId: "instance-news", serviceId: "news" };
+  const discovery = await a.post(target, "services/readers");
+  expect(discovery.status).toBe(200);
+  const info = (await discovery.json()) as { stamp: string; tools: string[] };
+  expect(info.tools).toEqual(["guanlan_news_recent"]);
+  expect(news.methods).toEqual(["server/discover", "tools/list"]);
+  const selection = { ...target, tool: info.tools[0], stamp: info.stamp, query: "" };
+  const submit = async (user: ReturnType<typeof browser>, status: number) => {
+    const occurrence = "work-" + randomUUID();
+    const outline = {
+      goal: "近期新闻",
+      kind: "research",
+      focus: "",
+      replies: [],
+      question: "",
+      selection,
+    };
+    const draft = {
+      action: "save",
+      intent: "试收近期新闻",
+      timing: "soon",
+      deadline: null,
+      intervalHours: 1,
+      version: 0,
+      occurrence,
+      sourceId: null,
+      outline,
+    };
+    expect((await user.post(draft, "desk")).status).toBe(200);
+    const confirm = { occurrence, version: 1, action: "confirm", reviewed: true };
+    expect((await user.post(confirm)).status).toBe(status);
+    return occurrence;
+  };
+  await submit(b, 409);
+  manifestRevision++;
+  await submit(a, 409);
+  manifestRevision--;
+  const id = await submit(a, 200);
+  expect(news.methods).toHaveLength(2);
+  const tick = async (delta: number) => {
+    now += delta;
+    await runner.scanOnce();
+  };
+  await tick(3500);
+  expect((await b.call("reports/" + id)).status).toBe(404);
+  expect(await (await a.call("desk")).text()).not.toContain("private-news");
+  news.update();
+  await tick(60000);
+  await tick(52000);
+  await tick(5000);
+  const result = await (await a.call("reports/" + id)).json();
+  expect(result).toMatchObject({
+    status: "delivered",
+    checks: [
+      { added: 1, updated: 0 },
+      { added: 0, updated: 1 },
+    ],
+    findings: [
+      { id: "private-news", change: "added" },
+      { id: "private-news", change: "updated" },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/Bearer|mta_v1|mtr_v1|credential/);
+  expect(news.methods.filter((m) => m === "tools/call")).toHaveLength(2);
+  const other = await submit(a, 200);
+  await tick(3500);
+  const count = news.methods.length;
+  enabled = [];
+  await tick(60000);
+  const stopped = await (await a.call("reports/" + other)).json();
+  expect(stopped).toMatchObject({ status: "cancelled", reason: "revoked" });
+  expect(stopped).not.toHaveProperty("findings");
+  expect(news.methods).toHaveLength(count);
+}, 30000);
