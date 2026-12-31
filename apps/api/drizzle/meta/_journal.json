@@ -8,6 +8,41 @@
       "when": 1794367287234,
       "tag": "0000_cheerful_tombstone",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798701135615,
+      "tag": "0001_omm_identity",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798701136060,
+      "tag": "0002_force_isolation",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798701819569,
+      "tag": "0003_hosting_epoch",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798703601070,
+      "tag": "0004_space_wake",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798703601505,
+      "tag": "0005_host_inventory",
+      "breakpoints": true
     }
   ]
 }

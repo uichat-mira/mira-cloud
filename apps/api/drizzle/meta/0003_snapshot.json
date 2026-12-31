@@ -1,0 +1,361 @@
+{
+  "id": "8ddfad98-d14c-4548-80e0-4ca879e071d5",
+  "prevId": "786247e5-cb34-4ef8-b641-ecc4afc74a5b",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.omm_browsers": {
+      "name": "omm_browsers",
+      "schema": "",
+      "columns": {
+        "slot": {
+          "name": "slot",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "binding": {
+          "name": "binding",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flow": {
+          "name": "flow",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "until": {
+          "name": "until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "browser_slot": {
+          "name": "browser_slot",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_browsers\".\"slot\" = current_setting('omm.browser', true)",
+          "withCheck": "\"omm_browsers\".\"slot\" = current_setting('omm.browser', true)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.omm_spaces": {
+      "name": "omm_spaces",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "marker": {
+          "name": "marker",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "node": {
+          "name": "node",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "volume": {
+          "name": "volume",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hosting_epoch": {
+          "name": "hosting_epoch",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "omm_spaces_owner_unique": {
+          "name": "omm_spaces_owner_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner"
+          ]
+        }
+      },
+      "policies": {
+        "space_owner": {
+          "name": "space_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_spaces\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_spaces\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.task_metadata": {
+      "name": "task_metadata",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_account_ref": {
+          "name": "owner_account_ref",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definition_hash": {
+          "name": "definition_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spec_version": {
+          "name": "spec_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "task_metadata_owner_key_uq": {
+          "name": "task_metadata_owner_key_uq",
+          "columns": [
+            {
+              "expression": "owner_account_ref",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "task_metadata_owner_nonblank": {
+          "name": "task_metadata_owner_nonblank",
+          "value": "length(trim(\"owner_account_ref\")) > 0"
+        },
+        "task_metadata_key_nonblank": {
+          "name": "task_metadata_key_nonblank",
+          "value": "length(trim(\"idempotency_key\")) > 0"
+        },
+        "task_metadata_hash_sha256": {
+          "name": "task_metadata_hash_sha256",
+          "value": "\"definition_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "task_metadata_spec_positive": {
+          "name": "task_metadata_spec_positive",
+          "value": "\"spec_version\" >= 1"
+        },
+        "task_metadata_description_nonblank": {
+          "name": "task_metadata_description_nonblank",
+          "value": "length(trim(\"description\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.omm_terminals": {
+      "name": "omm_terminals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "sealed": {
+          "name": "sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phase": {
+          "name": "phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "changed": {
+          "name": "changed",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "one_hosted_terminal": {
+          "name": "one_hosted_terminal",
+          "columns": [
+            {
+              "expression": "owner",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"omm_terminals\".\"purpose\" = 'offline'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "omm_terminals_owner_omm_spaces_owner_fk": {
+          "name": "omm_terminals_owner_omm_spaces_owner_fk",
+          "tableFrom": "omm_terminals",
+          "tableTo": "omm_spaces",
+          "columnsFrom": [
+            "owner"
+          ],
+          "columnsTo": [
+            "owner"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "terminal_owner": {
+          "name": "terminal_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_terminals\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_terminals\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {
+        "terminal_kind": {
+          "name": "terminal_kind",
+          "value": "\"omm_terminals\".\"purpose\" in ('interactive','offline')"
+        },
+        "terminal_phase": {
+          "name": "terminal_phase",
+          "value": "\"omm_terminals\".\"phase\" in ('active','refreshing','uncertain')"
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

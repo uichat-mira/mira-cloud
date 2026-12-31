@@ -1,0 +1,158 @@
+.omm-plan {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  color: rgb(var(--mira-color-text-secondary));
+}
+.omm-plan label,
+.omm-plan strong,
+.omm-plan h3,
+.omm-plan .plan-goal {
+  color: rgb(var(--mira-color-text-primary));
+}
+.omm-plan .desk-input {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
+.omm-plan .plan-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.omm-plan .plan-examples button {
+  border: 1px solid rgb(var(--mira-color-border));
+  font-size: 0.875rem;
+  padding: 6px 12px;
+  min-height: 40px;
+  border-radius: var(--mira-radius-ui-control);
+}
+.plan-examples button:hover,
+.plan-examples button:focus-visible,
+.omm-plan .plan-clarify svg,
+.omm-plan h3 svg,
+.omm-plan .plan-progress svg {
+  color: rgb(var(--mira-color-primary-hover));
+}
+.omm-plan .plan-progress {
+  display: grid;
+  gap: 12px;
+  padding: 22px 0;
+}
+.omm-plan .plan-progress p,
+.omm-plan .plan-goal {
+  font: 500 1.2rem/1.65 var(--night-serif);
+}
+.omm-plan .plan-source {
+  font-size: 0.9rem;
+  margin: 0 0 12px;
+}
+.plan-source summary {
+  cursor: pointer;
+}
+.omm-plan blockquote {
+  white-space: pre-wrap;
+  border-left: 2px solid rgb(var(--mira-color-border));
+  padding-left: 14px;
+  margin: 8px 0;
+}
+.plan-terms section,
+.plan-compare,
+.plan-clarify,
+.plan-review label {
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding: 14px 0;
+}
+.omm-plan .plan-terms h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  font-size: 1.075rem;
+  margin-bottom: 6px;
+}
+.plan-terms h3 .desk-tool {
+  margin-left: auto;
+  font: 400 0.875rem/1.5 var(--mira-font-sans, system-ui);
+}
+.plan-terms p,
+.plan-compare p {
+  font-size: 0.94rem;
+}
+.omm-plan .plan-clarify svg {
+  display: inline;
+  margin-right: 7px;
+  vertical-align: text-bottom;
+}
+.omm-plan .plan-review {
+  margin-top: 12px;
+}
+.omm-plan .plan-review label {
+  cursor: pointer;
+  display: flex;
+  align-items: start;
+  gap: 12px;
+}
+.plan-review input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 4px;
+  accent-color: rgb(var(--mira-color-primary));
+}
+.plan-review strong {
+  display: block;
+}
+.plan-review label span {
+  color: rgb(var(--mira-color-text-secondary));
+}
+.plan-usage {
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+@media (max-width: 480px) {
+  .omm-plan .plan-examples button {
+    padding-inline: 8px;
+    min-height: 44px;
+  }
+}
+
+.omm-sources,
+.omm-evidence article {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+}
+.omm-sources h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.omm-sources button.desk-tool {
+  min-height: 44px;
+  text-align: left;
+  white-space: normal;
+  justify-content: start;
+}
+.omm-evidence {
+  margin-block: 24px;
+}
+.omm-evidence h2 {
+  margin-bottom: 14px;
+}
+.omm-evidence h3 {
+  font: 500 1.13rem/1.5 var(--night-serif);
+}
+.omm-evidence details,
+.omm-evidence small,
+.omm-sources small {
+  font-size: 0.875rem;
+  color: rgb(var(--mira-color-text-secondary));
+}
+.omm-evidence details {
+  user-select: text;
+}
+.omm-evidence summary {
+  cursor: pointer;
+}
