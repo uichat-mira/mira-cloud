@@ -1,3 +1,4 @@
+import { EvidenceList } from "./sources";
 import { limits } from "./terms";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -28,7 +29,8 @@ type Props = {
   compose: (editor: Editor) => void;
 };
 function Artifact({ item, api, refresh, compose }: Props) {
-  const [body, setBody] = useState("");
+  const [result, setResult] = useState<Awaited<ReturnType<DeskClient["read"]>>>();
+  const body = result?.body;
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const { occurrence, version, seen } = item;
@@ -39,7 +41,7 @@ function Artifact({ item, api, refresh, compose }: Props) {
       try {
         const value = await api.read(item, abort.signal);
         if (abort.signal.aborted) return;
-        setBody(value);
+        setResult(value);
         if (!seen) {
           await api.markRead(occurrence);
           if (!abort.signal.aborted) refresh();
@@ -50,10 +52,16 @@ function Artifact({ item, api, refresh, compose }: Props) {
     }
     void open();
     return () => abort.abort();
-  }, [occurrence, deliveredAt, version, seen, attempt, api, refresh]);
+  }, [occurrence, deliveredAt, version, attempt, api, refresh]);
   return (
     <>
-      <h1>{item.timing === "overnight" ? "晨间检查摘要" : "给自己的信"}</h1>
+      <h1>
+        {item.outline?.selection
+          ? "资料清单"
+          : item.timing === "overnight"
+            ? "晨间检查摘要"
+            : "给自己的信"}
+      </h1>
       <p>
         实际交付于 {stamp(deliveredAt!)} · 第 {version} 版
       </p>
@@ -77,6 +85,7 @@ function Artifact({ item, api, refresh, compose }: Props) {
       ) : (
         !error && <p role="status">正在读取正文…</p>
       )}
+      {result?.findings && <EvidenceList item={item} api={api} delivered={result.findings} />}
       <div className="job-actions">
         <Link className="desk-tool" to={"/tasks/" + occurrence}>
           回看原委托
@@ -101,11 +110,27 @@ function Trail({ item }: { item: Work }) {
     })),
     ...r.checks.map((c) => ({
       at: c.observedAt ?? c.at,
-      text: { checked: "已按时检查", missed: "错过检查", paused: "暂停期间跳过" }[c.result],
+      text:
+        c.added !== undefined
+          ? "读取成功 · 新增 " +
+            c.added +
+            " 条，更新 " +
+            c.updated +
+            " 条" +
+            (c.partial ? " · 仅部分覆盖" : "")
+          : {
+              checked: "已按时检查",
+              missed: "错过检查",
+              paused: "暂停期间跳过",
+              failed: "来源读取失败，本次存在缺口",
+            }[c.result],
     })),
   ];
-  if (r.preparedAt && item.timing === "overnight")
-    events.push({ at: r.preparedAt, text: "已备稿，等待交付" });
+  if (r.preparedAt && (item.timing === "overnight" || item.outline?.selection))
+    events.push({
+      at: r.preparedAt,
+      text: item.outline?.selection ? "已整理资料清单" : "已备稿，等待交付",
+    });
   if (r.deliveredAt) events.push({ at: r.deliveredAt, text: "已送至成果" });
   return (
     <section className="job-trail">
@@ -142,7 +167,7 @@ export function WorkDetail(props: Props) {
       setBusy(false);
     }
   }
-  const night = item.timing === "overnight";
+  const night = item.timing === "overnight" || !!item.outline?.selection;
   const wake = nextWake(item);
   return (
     <article className="job-detail omm-detail">
@@ -191,8 +216,10 @@ export function WorkDetail(props: Props) {
                     " " +
                     (wake === r?.dueAt
                       ? "交付"
-                      : wake === (r?.dueAt ?? 0) - 300000
-                        ? "备稿"
+                      : wake === (r?.dueAt ?? 0) - (item.timing === "soon" ? 5000 : 300000)
+                        ? item.outline?.selection
+                          ? "整理清单"
+                          : "备稿"
                         : "检查")}
               </p>
             )}
@@ -256,6 +283,9 @@ export function WorkDetail(props: Props) {
             )}
           </div>
           <Trail item={item} />
+          {r && r.status !== "cancelled" && item.outline?.selection && (
+            <EvidenceList item={item} api={api} />
+          )}
           {confirm && (
             <ModalShell
               open

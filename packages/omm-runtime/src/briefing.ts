@@ -1,3 +1,13 @@
+import {
+  windows,
+  mergeEvidence,
+  receipt,
+  type Selection,
+  type Batch,
+  type Finding,
+  type Collect,
+  type ReadResult,
+} from "./collection.ts";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { defineTask, type Harness } from "@earendil-works/pi-durable";
 import { key, reports, validBody } from "./delivery.ts";
@@ -6,6 +16,7 @@ export type Source = {
   appId: string;
   serviceId: string;
   resource: string;
+  endpoint?: string;
   revision: number;
   compatibilityRevision: string;
 };
@@ -14,15 +25,20 @@ export type Plan = {
   dueAt: number;
   grantId: string;
   source: Source | null;
+  selection?: Selection;
   work?: { version: number; intent: string; intervalHours?: 1 | 2 };
   // A deposited private receipt can be delivered without any generator.
-  content: { kind: "receipt"; body: string } | { kind: "overnight" };
+  content:
+    | { kind: "receipt"; body: string }
+    | { kind: "overnight" }
+    | { kind: "collection"; short: boolean };
 };
 export type Progress = {
   fingerprint: string;
   accepted?: { version: number; at: number };
   actions?: { at: number; action: "pause" | "resume" | "end" }[];
-  checks: { at: number; observedAt: number | null; result: "checked" | "missed" | "paused" }[];
+  checks: Batch[];
+  findings?: Finding[];
   paused: boolean;
   preparedAt: number | null;
   reason: "revoked" | "ended" | null;
@@ -39,7 +55,7 @@ const sleep = (until: number) =>
 
 // One durable task per occurrence. Checkpoints, draft and receipt share one
 // transaction line. There is no independently scheduled PostgreSQL job.
-export function briefingTask(permit: Permit) {
+export function briefingTask(permit: Permit, collect?: Collect) {
   return defineTask<Plan, State, "delivered" | "missing" | "cancelled">({
     name: "omm.briefing",
     version: 1,
@@ -47,7 +63,34 @@ export function briefingTask(permit: Permit) {
     phases: {
       step: async ({ input }, runtime, ctx) => {
         const { occurrence, dueAt, content } = input;
-        const decision = await permit(input);
+        let decision = await permit(input);
+        let observed: { target: number; data: ReadResult } | undefined;
+        if (content.kind === "collection" && decision === "allow") {
+          const snapshot = await runtime.snapshot(reports, occurrence, ctx);
+          const state = snapshot?.progress;
+          if (!state || !input.selection || !input.source || !collect) decision = "revoked";
+          else if (snapshot.status === "scheduled" && !state.paused) {
+            const { times, tolerance } = windows(
+              dueAt,
+              content.short,
+              input.work?.intervalHours ?? 1,
+            );
+            const at = runtime.now();
+            const target = times
+              .slice(state.checks.length)
+              .find((t) => t <= at && at - t < tolerance);
+            // Read-only IO happens outside Pi's commit. A lost read can repeat,
+            // but evidence and its slot are committed atomically and only once.
+            if (target !== undefined) {
+              const data = await collect(input);
+              if (data === "revoked") decision = "revoked";
+              else {
+                decision = await permit(input);
+                observed = { target, data };
+              }
+            }
+          }
+        }
         return runtime.commit(async (tx) => {
           const at = runtime.now();
           const report = await tx.doc(reports, occurrence, dueAt);
@@ -59,6 +102,41 @@ export function briefingTask(permit: Permit) {
             report.status = "cancelled";
             p.reason = "revoked";
             return terminal("cancelled");
+          }
+          if (content.kind === "collection" && input.selection) {
+            const { times, tolerance, prepare } = windows(
+              dueAt,
+              content.short,
+              input.work?.intervalHours ?? 1,
+            );
+            const items = p.findings ?? (p.findings = []);
+            while (p.checks.length < times.length) {
+              const target = times[p.checks.length]!;
+              if (at < target) return sleep(target);
+              if (p.paused || at - target >= tolerance) {
+                p.checks.push({
+                  at: target,
+                  observedAt: null,
+                  result: p.paused ? "paused" : "missed",
+                });
+                continue;
+              }
+              if (!observed || observed.target !== target) return sleep(at + 100);
+              const data = observed.data;
+              const batch: Batch = {
+                at: target,
+                observedAt: at,
+                result: typeof data === "string" ? "failed" : "checked",
+              };
+              if (typeof data !== "string") mergeEvidence(items, batch, data, at);
+              p.checks.push(batch);
+            }
+            if (at < prepare) return sleep(prepare);
+            if (at < dueAt && report.body === null) {
+              report.body = receipt(items, p.checks, input.selection);
+              p.preparedAt = at;
+              report.status = "ready";
+            }
           }
           if (content.kind === "overnight") {
             // The isolated executor records real observation times. Never backfill
@@ -131,6 +209,7 @@ export async function agreements(
           fingerprint,
           ...(plan.work ? { accepted: { version: plan.work.version, at }, actions: [] } : {}),
           checks: [],
+          ...(content.kind === "collection" ? { findings: [] } : {}),
           paused: false,
           preparedAt: null,
           reason: null,

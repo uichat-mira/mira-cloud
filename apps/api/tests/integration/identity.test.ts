@@ -1,3 +1,4 @@
+import { newsFixture } from "./source-fixture.js";
 import { usage, Limit, Pending } from "../../src/host/usage.js";
 import { wakeIndex, Lost } from "../../src/host/queue.js";
 import type { SpaceHost, Stage } from "../../src/host/host.js";
@@ -60,6 +61,7 @@ const codes = new Map<string, Tokens>();
 const refreshed = new Set<string>();
 let unavailable = false;
 let enabled: string[] = [];
+let manifestRevision = 1;
 let lost = false,
   rotations = 0;
 function issue(subject: string, offline: boolean, id: string = randomUUID()): Tokens {
@@ -106,6 +108,7 @@ async function rotate(token: string) {
   if (lost) throw new Error("lost response");
   return Response.json(fresh);
 }
+const news = newsFixture();
 const send: typeof fetch = async (url, init) => {
   const headers = new Headers(init?.headers);
   if (headers.get("x-mira-cloud-key") !== env.MIRA_CLOUD_KEY) throw new Error("wrong client");
@@ -113,12 +116,17 @@ const send: typeof fetch = async (url, init) => {
   const access = headers.get("authorization")?.slice(7) ?? "";
   if (String(url).endsWith("/session"))
     return unavailable ? new Response(null, { status: 503 }) : verify(access);
+  if (String(url).endsWith("/services/instance-news/news/credential")) {
+    if (!active.has(access) || !enabled.includes("news"))
+      return new Response(null, { status: 403 });
+    return news.issue(body, now);
+  }
   if (String(url).endsWith("/services")) {
     const entries = enabled.map((serviceId) => ({
       appId: "instance-" + serviceId,
       serviceId,
       revision: 1,
-      manifestRevision: 1,
+      manifestRevision,
       resource: "https://" + serviceId + ".example/mcp",
     }));
     return Response.json({
@@ -129,7 +137,11 @@ const send: typeof fetch = async (url, init) => {
         appName: e.serviceId,
         type: "mcp",
         scopes: [],
-        protocol: { name: "mcp", version: "2026-07-28", endpoint: e.resource },
+        protocol: {
+          name: "mcp",
+          version: "2026-07-28",
+          endpoint: e.serviceId === "news" ? e.resource + "/http" : e.resource,
+        },
       })),
       compatibility: entries.map((e) => ({
         ...e,
@@ -184,7 +196,7 @@ beforeAll(async () => {
     cfg,
     send,
     clock,
-    { observe: (s) => observe?.(s) },
+    { observe: (s) => observe?.(s), serviceFetch: news.serviceFetch },
     undefined,
     model,
   );
@@ -922,4 +934,89 @@ it("keeps streamed suggestions inert, guards referenced sources and requires rev
   expect(await done.text()).toContain('"complete"');
   expect(modelInputs[1]).toContain("带钥匙");
   expect(modelInputs.join("")).not.toMatch(/mta_v1|mtr_v1|refresh_token|work-|OMM_SEAL_KEY/);
+}, 30000);
+
+it("discovers only on request, binds the owner and rechecks access on every private collection", async () => {
+  const a = browser(),
+    b = browser();
+  enabled = ["news"];
+  await a.login(alice);
+  await a.login(alice, true);
+  await b.login(bob);
+  await b.login(bob, true);
+  expect((await a.call("services")).status).toBe(200);
+  expect(news.methods).toEqual([]);
+  const target = { appId: "instance-news", serviceId: "news" };
+  const discovery = await a.post(target, "services/readers");
+  expect(discovery.status).toBe(200);
+  const info = (await discovery.json()) as { stamp: string; tools: string[] };
+  expect(info.tools).toEqual(["guanlan_news_recent"]);
+  expect(news.methods).toEqual(["server/discover", "tools/list"]);
+  const selection = { ...target, tool: info.tools[0], stamp: info.stamp, query: "" };
+  const submit = async (user: ReturnType<typeof browser>, status: number) => {
+    const occurrence = "work-" + randomUUID();
+    const outline = {
+      goal: "近期新闻",
+      kind: "research",
+      focus: "",
+      replies: [],
+      question: "",
+      selection,
+    };
+    const draft = {
+      action: "save",
+      intent: "试收近期新闻",
+      timing: "soon",
+      deadline: null,
+      intervalHours: 1,
+      version: 0,
+      occurrence,
+      sourceId: null,
+      outline,
+    };
+    expect((await user.post(draft, "desk")).status).toBe(200);
+    const confirm = { occurrence, version: 1, action: "confirm", reviewed: true };
+    expect((await user.post(confirm)).status).toBe(status);
+    return occurrence;
+  };
+  await submit(b, 409);
+  manifestRevision++;
+  await submit(a, 409);
+  manifestRevision--;
+  const id = await submit(a, 200);
+  expect(news.methods).toHaveLength(2);
+  const tick = async (delta: number) => {
+    now += delta;
+    await runner.scanOnce();
+  };
+  await tick(3500);
+  expect((await b.call("reports/" + id)).status).toBe(404);
+  expect(await (await a.call("desk")).text()).not.toContain("private-news");
+  news.update();
+  await tick(60000);
+  await tick(52000);
+  await tick(5000);
+  const result = await (await a.call("reports/" + id)).json();
+  expect(result).toMatchObject({
+    status: "delivered",
+    checks: [
+      { added: 1, updated: 0 },
+      { added: 0, updated: 1 },
+    ],
+    findings: [
+      { id: "private-news", change: "added" },
+      { id: "private-news", change: "updated" },
+    ],
+  });
+  expect(JSON.stringify(result)).not.toMatch(/Bearer|mta_v1|mtr_v1|credential/);
+  expect(news.methods.filter((m) => m === "tools/call")).toHaveLength(2);
+  const other = await submit(a, 200);
+  await tick(3500);
+  const count = news.methods.length;
+  enabled = [];
+  await tick(60000);
+  const stopped = await (await a.call("reports/" + other)).json();
+  expect(stopped).toMatchObject({ status: "cancelled", reason: "revoked" });
+  expect(stopped).not.toHaveProperty("findings");
+  expect(news.methods).toHaveLength(count);
 }, 30000);

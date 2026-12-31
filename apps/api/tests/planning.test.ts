@@ -163,3 +163,34 @@ it("keeps the user's explicit research scope when a small model repeats an older
     outline: { kind: "research", focus: topic, replies: [topic] },
   });
 });
+
+it("preserves a requested two-hour research cadence through scope edits", async () => {
+  const model = localModel(endpoint, "small", async () => reply(JSON.stringify(draft)));
+  const intent = "每两小时读取邮件，明早九点整理资料";
+  const { plan } = await run(model, intent);
+  expect(plan).toMatchObject({
+    timing: "overnight",
+    intervalHours: 2,
+    outline: { kind: "research" },
+  });
+  const {
+    timing,
+    deadline,
+    intervalHours,
+    outline: { goal, focus, kind },
+  } = plan;
+  const edit = await propose(
+    model,
+    {
+      ...input,
+      intent,
+      previous: { timing, deadline, intervalHours, goal, focus, kind },
+      replies: ["只看开源周报"],
+    },
+    undefined,
+    now,
+    new AbortController().signal,
+    () => {},
+  );
+  expect(edit.plan).toMatchObject({ timing: "overnight", intervalHours: 2, deadline });
+});

@@ -1,3 +1,4 @@
+import { target } from "../sources/readers.js";
 import { stream } from "hono/streaming";
 import type { LanguageModel } from "@mira-cloud/omm-runtime";
 import { configuredModel, planner } from "../planning/service.js";
@@ -44,7 +45,8 @@ export async function identity(
     displayName,
     planning: host && model ? planner(repository, model, now) : undefined,
     host,
-    sessions: sessions(repository, client, config, now, host),
+    collecting: !!hostOptions?.serviceFetch,
+    sessions: sessions(repository, client, config, now, host, hostOptions?.serviceFetch),
   };
 }
 export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.ProcessEnv) {
@@ -81,7 +83,10 @@ export function routes(provider: Identity) {
     c.set("slot", raw && /^[\w-]{43}$/.test(raw) ? digest(raw) : "");
     c.set("epoch", c.req.header("x-omm-session") ?? "");
     const writing =
-      provider.host && ["/api/v1/briefings", "/api/v1/desk", "/api/v1/plans"].includes(c.req.path);
+      provider.host &&
+      ["/api/v1/briefings", "/api/v1/desk", "/api/v1/plans", "/api/v1/services/readers"].includes(
+        c.req.path,
+      );
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
       !callback &&
@@ -135,12 +140,22 @@ export function routes(provider: Identity) {
     return c.json({
       ...account,
       planner: provider.planning?.name,
+      ...(provider.collecting ? { collecting: true } : {}),
       displayName: provider.displayName?.(account.subject),
     });
   });
   app.get("/services", async (c) =>
     c.json({ services: await api.list(c.get("slot"), c.get("epoch")) }),
   );
+  if (provider.collecting) {
+    app.post("/services/readers", bodyLimit({ maxSize: 1024 }), async (c) => {
+      if (c.req.header("content-type")?.split(";")[0] !== "application/json")
+        return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
+      const parsed = target.safeParse(await c.req.json<unknown>().catch(() => null));
+      if (!parsed.success) return c.json({ error: { code: "INVALID_SOURCE" } }, 400);
+      return c.json(await api.readers(c.get("slot"), c.get("epoch"), parsed.data));
+    });
+  }
   const plans = provider.planning;
   if (plans) {
     app.post("/plans", bodyLimit({ maxSize: 16384 }), async (c) => {

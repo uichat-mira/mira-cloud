@@ -1,6 +1,7 @@
+import { isSelection, type Selection } from "./collection.ts";
 import type { DatabaseSync } from "node:sqlite";
 import type { Harness } from "@earendil-works/pi-durable";
-import { Conflict, type Plan } from "./briefing.ts";
+import { Conflict, type Plan, type Source } from "./briefing.ts";
 import { readReport } from "./delivery.ts";
 import { exclusive, snapshot, type Space, type Volume } from "./view.ts";
 
@@ -10,6 +11,7 @@ export type Outline = {
   focus: string;
   question: string;
   replies: string[];
+  selection?: Selection | undefined;
 };
 function decode(value: unknown): Outline | null {
   if (value == null) return null;
@@ -40,6 +42,10 @@ function decode(value: unknown): Outline | null {
     !replies.every((x) => typeof x === "string")
   )
     throw new Error("Invalid plan");
+  if ("selection" in data) {
+    if (!isSelection(data.selection)) throw new Error("Invalid source");
+    return { goal, kind, focus, question, replies, selection: data.selection };
+  }
   return { goal, kind, focus, question, replies };
 }
 export type Draft = {
@@ -119,7 +125,7 @@ export function overview(v: Volume, s: Space) {
             deadline,
             savedAt,
           })),
-        report: report ? { ...report, body: undefined } : null,
+        report: report ? { ...report, findings: undefined, body: undefined } : null,
       });
     }
     return result.sort((a, b) => b.savedAt - a.savedAt);
@@ -196,21 +202,28 @@ export async function confirmPlan(
   grantId: string,
   now: () => number,
   reviewed = false,
+  bind?: (choice: Selection) => Promise<Source>,
 ): Promise<Plan> {
   const draft = revisions(db, occurrence)[0];
   if (!draft || draft.version !== version) throw new Conflict();
   const { outline } = draft;
   if (draft.timing === "pending") throw new Conflict();
+  const choice = outline?.selection;
+  if (choice && (outline?.kind !== "research" || !bind)) throw new Conflict();
   if (
     outline &&
     (!reviewed ||
       outline.question ||
       !(
         (outline.kind === "note" && draft.timing !== "overnight") ||
-        (outline.kind === "night" && draft.timing === "overnight")
+        (outline.kind === "night" && draft.timing === "overnight") ||
+        (outline.kind === "research" &&
+          choice &&
+          (draft.timing === "soon" || draft.timing === "overnight"))
       ))
   )
     throw new Conflict();
+  const source = choice && bind ? await bind(choice) : null;
   const prior = await readReport(h, occurrence);
   const dueAt = prior?.dueAt ?? draft.deadline ?? now() + 120000;
   const { timing } = draft;
@@ -218,9 +231,14 @@ export async function confirmPlan(
   return {
     occurrence,
     grantId,
-    source: null,
+    source,
+    ...(choice ? { selection: choice } : {}),
     dueAt,
     work: { version, intent, intervalHours: draft.intervalHours },
-    content: timing === "overnight" ? { kind: "overnight" } : { kind: "receipt", body: intent },
+    content: choice
+      ? { kind: "collection", short: timing === "soon" }
+      : timing === "overnight"
+        ? { kind: "overnight" }
+        : { kind: "receipt", body: intent },
   };
 }

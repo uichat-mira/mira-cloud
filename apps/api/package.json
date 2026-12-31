@@ -19,12 +19,13 @@
     "test:integration": "pnpm --filter @mira-cloud/omm-runtime build && NODE_USE_ENV_PROXY=0 vitest run tests/integration"
   },
   "dependencies": {
+    "@earendil-works/pi-mcp": "1.12.0",
     "@hono/node-server": "2.1.6",
+    "@mira-cloud/omm-runtime": "workspace:*",
     "drizzle-orm": "0.45.4",
     "hono": "4.13.17",
     "pg": "8.23.1",
-    "zod": "4.6.7",
-    "@mira-cloud/omm-runtime": "workspace:*"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

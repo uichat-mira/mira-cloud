@@ -1,3 +1,4 @@
+import { SourcePicker } from "./sources";
 import { useEffect, useRef, useState } from "react";
 import { Feather, LoaderCircle, Sparkles } from "lucide-react";
 import { Button, Alert } from "../../components/mira-design/index.ts";
@@ -13,7 +14,11 @@ const examples = [
   ["拟一份晨报", "今晚帮我关注 AI 行业里独立开发者的新动向，明早九点给我一份晨报。"],
 ] as const;
 const unchecked = [false, false, false];
-type Props = ComposeProps & { model: string | undefined; manual: (text: string) => void };
+type Props = ComposeProps & {
+  collecting?: boolean;
+  model: string | undefined;
+  manual: (text: string) => void;
+};
 export function Planner({
   editor: { draft, source, review },
   api,
@@ -21,6 +26,7 @@ export function Planner({
   close,
   authorize,
   manual,
+  collecting,
   model,
 }: Props) {
   const initial = draft?.outline
@@ -36,7 +42,9 @@ export function Planner({
   const [current, setCurrent] = useState<Candidate | undefined>(initial);
   const [proposal, setProposal] = useState<Candidate>();
   const [reply, setReply] = useState("");
-  const [checking, reviewing] = useState(Boolean(review && initial && !blocked(initial)));
+  const [checking, reviewing] = useState(
+    Boolean(review && initial && (!initial.outline.selection || collecting) && !blocked(initial)),
+  );
   const [checked, mark] = useState(unchecked);
   const [busy, working] = useState(false);
   const [preview, show] = useState<string>();
@@ -55,7 +63,7 @@ export function Planner({
       void api
         .read(source, ctl.signal)
         .then((t) => {
-          if (!ctl.signal.aborted) setExcerpt(Array.from(t).slice(0, 300).join(""));
+          if (!ctl.signal.aborted) setExcerpt(Array.from(t.body).slice(0, 300).join(""));
         })
         .catch((e) => {
           if (!ctl.signal.aborted) fail(message(e));
@@ -111,8 +119,14 @@ export function Planner({
         },
       );
       signal.throwIfAborted();
-      if (current) setProposal(result.plan);
-      else change(result.plan);
+      if (current) {
+        if (current.outline.selection && result.plan.outline.kind === "research") {
+          result.plan.outline.selection = current.outline.selection;
+          if (current.timing === "overnight" && current.deadline === result.plan.deadline)
+            result.plan.timing = "overnight";
+        }
+        setProposal(result.plan);
+      } else change(result.plan);
       measured(result.usage);
     } catch (e) {
       if (!ctl.signal.aborted) fail(signal.aborted ? "整理超时，原稿保留。" : message(e));
@@ -235,7 +249,9 @@ export function Planner({
               </Button>
             ) : (
               <Button
-                disabled={!canSave || blocked(current)}
+                disabled={
+                  !canSave || blocked(current) || (!!current.outline.selection && !collecting)
+                }
                 onClick={() => void persist("review")}
               >
                 核对安排
@@ -278,13 +294,26 @@ export function Planner({
             />
           </label>
           <div className="plan-examples">
+            {collecting && (
+              <button
+                onClick={() =>
+                  setIntent("两分钟后整理一份资料清单，范围以我选择的来源和筛选词为准。")
+                }
+              >
+                试收资料
+              </button>
+            )}
             {examples.map(([name, sample]) => (
               <button key={name} onClick={() => setIntent(sample)}>
                 {name}
               </button>
             ))}
           </div>
-          <small>本机模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。</small>
+          <small>
+            {collecting
+              ? "可用已授权服务只读采集。当前交付资料清单，不生成分析报告，不外发。"
+              : "本机模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
+          </small>
         </>
       )}
       {generating && (
@@ -321,6 +350,9 @@ export function Planner({
           {editable && (
             <fieldset disabled={busy}>
               <PlanTerms plan={current} change={change} />
+              {collecting && current.outline.kind === "research" && (
+                <SourcePicker api={api} plan={current} change={change} />
+              )}
               {current.outline.replies.length < 5 && model && (
                 <label className="plan-clarify">
                   <Feather size={16} />

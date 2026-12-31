@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { openWriter, ensureSpace, viewReport, Conflict, type Plan } from "../src/index.ts";
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, readers?: Parameters<typeof openWriter>[4]) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "host04-")));
   t.after(() => rm(directory, { recursive: true }));
   const v = { directory, volume: randomUUID(), node: "local" };
@@ -35,6 +35,7 @@ async function fixture(t: TestContext) {
       s,
       async (p) => (denied.has(p.occurrence) ? "revoked" : "allow"),
       () => now,
+      readers,
     );
     try {
       await command?.(w);
@@ -114,4 +115,72 @@ test("a writer cannot create a replacement or run a foreign database during reco
   await run(dueAt + 600000);
   assert.equal((await read())?.body, "owner");
   assert.equal((await read())?.deliveredAt, dueAt + 600000);
+});
+
+test("collection resumes by slot, shows gaps, caps history and never reads while paused", async (t) => {
+  let reads = 0;
+  const source = {
+    appId: "instance-example",
+    serviceId: "news",
+    resource: "https://example.org/mcp",
+    revision: 1,
+    compatibilityRevision: "version",
+  };
+  const { plan, run, read, hour, dueAt } = await fixture(t, {
+    bind: async () => source,
+    collect: async () => {
+      reads++;
+      if (reads === 1) return "failed";
+      return {
+        items: Array.from({ length: 30 }, (_, i) => ({
+          id: String(i),
+          source: "public",
+          url: null,
+          title: String(i),
+          detail: reads > 3 ? "later" : "first",
+          publishedAt: null,
+        })),
+        partial: false,
+      };
+    },
+  });
+  await run(0, async (w) => {
+    await w.submit(
+      {
+        ...plan,
+        source,
+        selection: {
+          appId: source.appId,
+          serviceId: source.serviceId,
+          stamp: "stamp",
+          tool: "guanlan_news_recent",
+          query: "",
+        },
+        content: { kind: "collection", short: false },
+      },
+      "fingerprint",
+    );
+    await w.control("a", "pause");
+  });
+  await run(hour);
+  await run(hour + 1000, async (w) => {
+    await w.control("a", "resume");
+  });
+  for (let i = 3; i <= 11; i++) await run(i * hour);
+  assert.equal(reads, 9);
+  const before = await read();
+  assert.deepEqual(
+    before?.checks?.slice(0, 3).map((c) => c.result),
+    ["paused", "missed", "failed"],
+  );
+  assert.equal(before?.checks?.[3]?.added, 30);
+  assert.equal(before?.checks?.[4]?.added, 0);
+  assert.equal(before?.checks?.[5]?.updated, 18);
+  assert.equal(before?.checks?.[5]?.partial, true);
+  assert.equal(before?.findings?.length, 48);
+  assert.equal(before?.body, null);
+  await run(dueAt - 300000);
+  await run(dueAt);
+  assert.match((await read())?.body ?? "", /新增 30 条，更新 18 条/);
+  assert.equal(reads, 9);
 });

@@ -1,12 +1,40 @@
 import { z } from "zod";
 
 const id = z.string().regex(/^work-[0-9a-f-]{36}$/);
+const tool = z.enum(["guanlan_news_recent", "whoyou_mail_search", "list_devices"]);
+const service = z.object({
+  appId: z.string(),
+  serviceId: z.string(),
+  name: z.string(),
+  appName: z.string(),
+  status: z.enum(["unsupported", "available"]),
+});
+const discovery = z.object({ stamp: z.string(), tools: z.array(tool) });
+const selection = service
+  .pick({ appId: true, serviceId: true })
+  .extend({ stamp: z.string(), tool, query: z.string() });
+export type Selection = z.infer<typeof selection>;
+export type Service = z.infer<typeof service>;
+const findings = z.array(
+  z.object({
+    id: z.string(),
+    title: z.string(),
+    detail: z.string(),
+    source: z.string(),
+    url: z.url({ protocol: /^https?$/ }).nullable(),
+    publishedAt: z.number().nullable(),
+    observedAt: z.number(),
+    change: z.enum(["added", "updated"]),
+  }),
+);
+export type Finding = z.infer<typeof findings>[number];
 const outline = z.strictObject({
   goal: z.string().min(1).max(240),
   kind: z.enum(["night", "note", "research", "external", "unclear"]),
   focus: z.string(),
   question: z.string(),
   replies: z.array(z.string()),
+  selection: selection.optional(),
 });
 const schedule = z.object({
   timing: z.enum(["pending", "soon", "once", "overnight"]),
@@ -46,7 +74,10 @@ const report = z.object({
     z.object({
       at: z.number(),
       observedAt: z.number().nullable(),
-      result: z.enum(["checked", "paused", "missed"]),
+      result: z.enum(["checked", "paused", "missed", "failed"]),
+      added: z.number().optional(),
+      updated: z.number().optional(),
+      partial: z.boolean().optional(),
     }),
   ),
 });
@@ -113,6 +144,23 @@ export function client(epoch: string, expired: () => void) {
     return raw;
   }
   return {
+    async services(signal: AbortSignal) {
+      return z
+        .object({ services: z.array(service) })
+        .parse(await request("services", undefined, signal)).services;
+    },
+    async readers(s: Service, signal: AbortSignal) {
+      return discovery.parse(
+        await request("services/readers", { appId: s.appId, serviceId: s.serviceId }, signal),
+      );
+    },
+    async evidence(item: Work, signal: AbortSignal) {
+      const result = report
+        .extend({ findings })
+        .parse(await request("reports/" + item.occurrence, undefined, signal));
+      if (result.accepted.version !== item.version) throw new Error("Stale work");
+      return result.findings;
+    },
     async plan(
       input: {
         intent: string;
@@ -174,14 +222,15 @@ export function client(epoch: string, expired: () => void) {
     },
     async read(item: Work, signal: AbortSignal) {
       const result = report
-        .extend({ body: z.string(), status: z.literal("delivered") })
+        .extend({ body: z.string(), status: z.literal("delivered"), findings: findings.optional() })
         .parse(await request("reports/" + item.occurrence, undefined, signal));
       if (
         result.accepted.version !== item.version ||
         result.deliveredAt !== item.report?.deliveredAt
       )
         throw new Error("Stale artifact");
-      return result.body;
+      if (item.outline?.selection && !result.findings) throw new Error("Missing evidence");
+      return result;
     },
     markRead: (occurrence: string) => request("desk", { action: "read", occurrence }),
   };
@@ -215,8 +264,8 @@ export function status(w: Work) {
   const r = w.report;
   if (!r) {
     if (w.outline?.question || w.timing === "pending") return "草稿 · 待补充";
-    if (w.outline?.kind === "external" || w.outline?.kind === "research")
-      return "草稿 · 待接入能力";
+    if (w.outline?.kind === "external" || (w.outline?.kind === "research" && !w.outline.selection))
+      return w.outline.kind === "research" ? "草稿 · 待选来源" : "草稿 · 待接入能力";
     return "草稿 · 待确认";
   }
   if (r.status === "cancelled") return r.reason === "revoked" ? "已结束 · 授权失效" : "已提前结束";
@@ -224,13 +273,17 @@ export function status(w: Work) {
   if (r.status === "delivered") return (w.seen ? "已读" : "未读") + " · " + stamp(r.deliveredAt!);
   if (r.dueAt <= Date.now()) return "已到交付时间 · 等待回执";
   return (
-    (r.paused
-      ? "检查已暂停"
-      : w.timing === "overnight"
-        ? r.status === "ready"
-          ? "晨报已备妥"
-          : "已接单"
-        : "等待送达") +
+    (w.outline?.selection && !r.paused
+      ? r.status === "ready"
+        ? "资料已整理"
+        : "采集中"
+      : r.paused
+        ? "检查已暂停"
+        : w.timing === "overnight"
+          ? r.status === "ready"
+            ? "晨报已备妥"
+            : "已接单"
+          : "等待送达") +
     " · " +
     stamp(r.dueAt)
   );
@@ -238,6 +291,8 @@ export function status(w: Work) {
 export function nextWake(item: Work) {
   const r = item.report;
   if (!r || !live(item)) return null;
+  if (item.outline?.selection && item.timing === "soon" && r.status === "scheduled")
+    return r.dueAt - ([117000, 57000, 5000][r.checks.length] ?? 0);
   if (item.timing === "overnight" && r.status === "scheduled")
     return r.checks.length <= 10 / item.intervalHours
       ? r.dueAt - (11 - r.checks.length * item.intervalHours) * 3600000

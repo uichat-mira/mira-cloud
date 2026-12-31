@@ -2,7 +2,6 @@ import { setTimeout as delay } from "node:timers/promises";
 import { and, eq, sql } from "drizzle-orm";
 import { terminals } from "../db/schema.js";
 import {
-  Changed,
   DeploymentRejected,
   Expired,
   ownerOf,
@@ -159,26 +158,15 @@ export function hosting(db: Store, api: Platform, now = Date.now) {
     }
   }
 
-  // Future jobs persist the exact grant reference, never an access token. A later
+  // Jobs persist the exact grant reference, never an access token. A later
   // login or a replacement grant cannot make an old job executable again.
   async function use<T>(
     grant: Grant,
-    expected: Pick<
-      Service,
-      "appId" | "serviceId" | "resource" | "revision" | "compatibilityRevision"
-    >,
+    select: (catalog: Service[]) => Service,
     run: (endpoint: string, bearer: string) => Promise<T>,
   ) {
     const t = await access(grant);
-    const s = (await api.list(t)).find(
-      (s) =>
-        s.appId === expected.appId &&
-        s.serviceId === expected.serviceId &&
-        s.resource === expected.resource &&
-        s.revision === expected.revision &&
-        s.compatibilityRevision === expected.compatibilityRevision,
-    );
-    if (!s) throw new Changed();
+    const s = select(await api.list(t));
     const ticket = await api.credential(t, s);
     const current = await lookup(grant.owner);
     if (

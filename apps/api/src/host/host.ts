@@ -1,3 +1,5 @@
+import { collect, exact } from "../sources/mcp.js";
+import type { McpFetch } from "@earendil-works/pi-mcp";
 import type { Command } from "./commands.js";
 import { eq, and } from "drizzle-orm";
 import {
@@ -29,6 +31,7 @@ export type HostOptions = {
   observe?: (stage: Stage, target: Target) => void | Promise<void>;
   now?: () => number;
   intervalMs?: number;
+  serviceFetch?: McpFetch;
 };
 type Writer = Awaited<ReturnType<typeof openWriter>>;
 type Result = { occurrence: string };
@@ -120,12 +123,14 @@ export function spaceHost(
   async function resolve(
     grant: { owner: string; id: string },
     source: Pick<Source, "serviceId" | "appId"> | undefined,
+    expected?: string,
   ): Promise<Source | null> {
     const t = await auth.access(grant);
     if (!source) return null;
-    const found = (await api.list(t)).find(
-      (s) => s.appId === source.appId && s.serviceId === source.serviceId,
-    );
+    const list = await api.list(t);
+    const found = expected
+      ? exact(grant.owner, list, source, expected)
+      : list.find((s) => s.appId === source.appId && s.serviceId === source.serviceId);
     if (
       !found ||
       found.status !== "available" ||
@@ -133,7 +138,14 @@ export function spaceHost(
     )
       throw new Changed();
     const { appId, serviceId, resource, revision, compatibilityRevision } = found;
-    return { appId, serviceId, resource, revision, compatibilityRevision };
+    return {
+      appId,
+      serviceId,
+      resource,
+      revision,
+      compatibilityRevision,
+      ...(expected ? { endpoint: found.protocol.endpoint } : {}),
+    };
   }
   async function visit(
     target: Target,
@@ -173,7 +185,7 @@ export function spaceHost(
       const permit: Permit = async (plan) => {
         if (plan.grantId !== grant.id) return "revoked";
         try {
-          const actual = await resolve(grant, plan.source ?? undefined);
+          const actual = await resolve(grant, plan.source ?? undefined, plan.selection?.stamp);
           if (
             actual?.resource !== plan.source?.resource ||
             actual?.revision !== plan.source?.revision ||
@@ -195,7 +207,55 @@ export function spaceHost(
         }
       };
       await observe("open");
-      writer = await openWriter(config.disk, space, permit, now);
+      const send = options.serviceFetch;
+      writer = await openWriter(
+        config.disk,
+        space,
+        permit,
+        now,
+        send
+          ? {
+              bind: async (choice) => {
+                const resolved = await resolve(grant, choice, choice.stamp);
+                if (!resolved) throw new Changed();
+                await request?.valid();
+                await check();
+                return resolved;
+              },
+              collect: async (plan) => {
+                const { source, selection } = plan;
+                if (!selection || !source?.endpoint || grant.id !== plan.grantId) return "revoked";
+                try {
+                  const result = await collect(
+                    selection,
+                    source.endpoint,
+                    (run) =>
+                      auth.use(
+                        grant,
+                        (catalog) => exact(owner, catalog, selection, selection.stamp),
+                        async (url, bearer) => {
+                          await check();
+                          return run(url, bearer);
+                        },
+                      ),
+                    send,
+                  );
+                  await costs.record({
+                    owner,
+                    occurrence: plan.occurrence,
+                    operation: "read/" + selection.tool + "/" + lease.writer,
+                  });
+                  return result;
+                } catch (e) {
+                  if (e instanceof Changed || e instanceof Expired || e instanceof Reconnect)
+                    return "revoked";
+                  if (e instanceof Lost) throw e;
+                  return "failed";
+                }
+              },
+            }
+          : undefined,
+      );
       active++;
       let conflict = false,
         next: number | null;
@@ -224,7 +284,7 @@ export function spaceHost(
             } else await writer.control(cmd.occurrence, cmd.action);
             await observe("commit");
           } catch (e) {
-            if (e instanceof Conflict) conflict = true;
+            if (e instanceof Conflict || e instanceof Changed) conflict = true;
             else throw e;
           }
         }

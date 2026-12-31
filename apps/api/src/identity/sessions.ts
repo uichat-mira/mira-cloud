@@ -1,3 +1,5 @@
+import { inspect, exact, stamp } from "../sources/mcp.js";
+import type { McpFetch } from "@earendil-works/pi-mcp";
 import type { Edit } from "@mira-cloud/omm-runtime";
 import type { SpaceHost } from "../host/host.js";
 import type { Command } from "../host/commands.js";
@@ -27,6 +29,7 @@ export function sessions(
   config: Configuration,
   now = Date.now,
   host?: SpaceHost,
+  send?: McpFetch,
 ) {
   const hosted = hosting(db, api, now);
   const live = (slot: string) => and(eq(browsers.slot, slot), gt(browsers.until, new Date(now())));
@@ -209,6 +212,29 @@ export function sessions(
       reason,
     }));
   }
+  async function readers(
+    slot: string,
+    epoch: string,
+    choice: { appId: string; serviceId: string },
+  ) {
+    if (!send || !host) throw new Changed();
+    const { owner, binding, t } = await authenticate(slot, epoch);
+    const service = exact(owner, await api.list(t), choice);
+    const version = stamp(owner, service);
+    const tools = await inspect(
+      service.protocol.endpoint,
+      async (run) => {
+        await check(slot, binding);
+        const s = exact(owner, await api.list(t), choice, version);
+        const ticket = await api.credential(t, s);
+        await check(slot, binding);
+        return run(s.protocol.endpoint, ticket.token);
+      },
+      send,
+    );
+    await check(slot, binding);
+    return { stamp: version, tools };
+  }
   async function prepare(slot: string, epoch: string, sourceId: string | null) {
     if (!host) throw new Changed();
     const { owner, binding, t } = await authenticate(slot, epoch);
@@ -264,5 +290,18 @@ export function sessions(
     await check(slot, binding);
     return result;
   }
-  return { begin, offline, finish, logout, stop, account, list, prepare, desk, report, submit };
+  return {
+    begin,
+    offline,
+    finish,
+    logout,
+    stop,
+    account,
+    list,
+    readers,
+    prepare,
+    desk,
+    report,
+    submit,
+  };
 }

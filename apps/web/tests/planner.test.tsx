@@ -25,9 +25,9 @@ const btn = (name: string) => screen.getByRole("button", { name });
 function open(...responses: Response[]) {
   const requests: unknown[] = [];
   const fetcher = vi.fn(async (path: string, init: RequestInit) => {
-    const body: unknown = JSON.parse(String(init.body));
+    const body: unknown = JSON.parse(String(init.body ?? "null"));
     requests.push(body);
-    if (path === "/api/v1/plans") return responses.shift()!;
+    if (path === "/api/v1/plans" || path.startsWith("/api/v1/services")) return responses.shift()!;
     if (path === "/api/v1/desk") return Response.json({ version: 1 });
     return Response.json(body);
   });
@@ -39,6 +39,7 @@ function open(...responses: Response[]) {
       editor={{}}
       api={client("session", vi.fn())}
       hosted
+      collecting
       close={close}
       authorize={vi.fn()}
       model="local"
@@ -143,4 +144,35 @@ it("allows cancelling a partial preview without adopting late output", async () 
   await screen.findByText("让 Mira 整理");
   expect(screen.queryByText("带工牌")).toBeNull();
   expect(requests).toHaveLength(1);
+});
+
+it("keeps discovery separate from acceptance and saves only the selected reader and explicit filter", async () => {
+  const target = { appId: "example-news", serviceId: "news" };
+  const { click, user, requests } = open(
+    stream({
+      ...note,
+      outline: { ...note.outline, kind: "research", goal: "新闻清单", focus: "行业" },
+    }),
+    Response.json({
+      services: [{ ...target, name: "观澜", appName: "示例", status: "available" }],
+    }),
+    Response.json({ stamp: "a".repeat(64), tools: ["guanlan_news_recent"] }),
+  );
+  await click("试收资料");
+  await click("让 Mira 整理");
+  await screen.findByText("选择已授权的服务");
+  expect(requests).toHaveLength(1);
+  expect(btn("核对安排").hasAttribute("disabled")).toBe(true);
+  await click("选择已授权的服务");
+  await click("观澜 · example-news");
+  await click("采用 · 近期新闻 · example-news");
+  await user.type(screen.getByLabelText("筛选词（可选）"), "开源");
+  expect(requests.slice(1)).toEqual([null, target]);
+  await click("核对安排");
+  await screen.findByText("确认并交代");
+  expect(requests.at(-1)).toMatchObject({
+    action: "save",
+    outline: { selection: { ...target, tool: "guanlan_news_recent", query: "开源" } },
+  });
+  expect(btn("确认并交代").hasAttribute("disabled")).toBe(true);
 });

@@ -1,10 +1,11 @@
+import type { Collect, Selection } from "./collection.ts";
 import { setImmediate as tick } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, defineExtension, Harness } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { agreements, briefingTask, type Permit } from "./briefing.ts";
+import { agreements, briefingTask, type Permit, type Source } from "./briefing.ts";
 import { readReport } from "./delivery.ts";
 import type { Space, Volume } from "./view.ts";
 import { exclusive } from "./view.ts";
@@ -15,10 +16,11 @@ export async function openWriter(
   s: Space,
   permit: Permit,
   now: () => number = Date.now,
+  readers?: { bind: (choice: Selection) => Promise<Source>; collect: Collect },
 ) {
   const raw = await exclusive(v, s);
   const db = new NodeSqliteDatabase(raw);
-  const task = briefingTask(permit);
+  const task = briefingTask(permit, readers?.collect);
   let harness: Harness | undefined;
   let failed = false;
   let change = 0;
@@ -54,7 +56,7 @@ export async function openWriter(
         fingerprint: string,
         reviewed = false,
       ) {
-        const plan = await confirmPlan(raw, h, id, version, grantId, now, reviewed);
+        const plan = await confirmPlan(raw, h, id, version, grantId, now, reviewed, readers?.bind);
         return commands.submit(plan, fingerprint);
       },
       read: (key: string) => readReport(h, key),

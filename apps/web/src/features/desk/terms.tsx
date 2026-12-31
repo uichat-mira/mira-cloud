@@ -1,10 +1,11 @@
+import { readScope } from "./sources";
 import { useState } from "react";
 import { Clock3, Feather, LockKeyhole } from "lucide-react";
 import { chinaDate, timing, tomorrow, type Candidate } from "./client";
 
-export function boundary({ outline: { kind } }: Candidate) {
-  if (kind === "research")
-    return "需要读取资料或生成报告。本机尚未接入这些能力，只能保存方案，不会登记为运行检查。";
+export function boundary({ outline: { kind, selection } }: Candidate) {
+  if (kind === "research" && !selection)
+    return "还未指定可读取的来源。可先保存方案，不会自动执行。";
   if (kind === "external") return "涉及对外操作。当前只能保存草稿，未授予发送、修改或付款权限。";
   if (kind === "unclear") return "目标还不明确，请先补充。";
   return "";
@@ -15,10 +16,13 @@ export function blocked(plan: Candidate) {
     plan.outline.question ||
     plan.timing === "pending" ||
     (plan.deadline !== null && plan.deadline <= Date.now()) ||
-    (plan.outline.kind === "night") !== (plan.timing === "overnight"),
+    (plan.outline.selection
+      ? plan.timing !== "soon" && plan.timing !== "overnight"
+      : (plan.outline.kind === "night") !== (plan.timing === "overnight")),
   );
 }
 export function limits(plan: Candidate) {
+  if (plan.outline.selection) return readScope(plan.outline.selection);
   return (
     boundary(plan) ||
     (plan.outline.kind === "night"
@@ -35,7 +39,7 @@ export function PlanTerms({
   change: (value: Candidate) => void;
 }) {
   const { outline, deadline } = plan;
-  const night = outline.kind === "night";
+  const night = outline.kind === "night" || (!!outline.selection && plan.timing === "overnight");
   const local = night || outline.kind === "note";
   const [editing, edit] = useState(false);
   const expired = deadline !== null && deadline <= Date.now();
@@ -109,6 +113,31 @@ export function PlanTerms({
               : "拟定 · " + timing(plan)}{" "}
           · 上海时间
         </p>
+        {outline.selection && (
+          <div className="job-period omm-hours" role="group" aria-label="采集节奏">
+            <button
+              aria-pressed={plan.timing === "soon"}
+              onClick={() => change({ ...plan, timing: "soon", intervalHours: 1, deadline: null })}
+            >
+              两分钟试收
+            </button>
+            <button
+              aria-pressed={plan.timing === "overnight"}
+              onClick={() =>
+                change({
+                  ...plan,
+                  timing: "overnight",
+                  deadline: Date.parse(tomorrow() + "T09:00:00+08:00"),
+                })
+              }
+            >
+              明早九点
+            </button>
+          </div>
+        )}
+        {outline.selection && plan.timing === "soon" && (
+          <p>确认后读两次，间隔一分钟。两分钟后送至「成果」。</p>
+        )}
         {night && <p>22:00 至次日 08:00 检查，已过的时点会标为错过。</p>}
         {night && (
           <div className="job-period omm-hours" role="group" aria-label="检查节奏">
@@ -204,9 +233,18 @@ export function Review({
     ["目标与范围", plan.outline.goal + (plan.outline.focus ? " · " + plan.outline.focus : "")],
     [
       "时间与节奏",
-      timing(plan) + " · 上海时间" + (plan.timing === "overnight" ? "，22:00 至次日 08:00" : ""),
+      timing(plan) +
+        (plan.outline.selection && plan.timing === "soon" ? " · 间隔一分钟读两次" : "") +
+        " · 上海时间" +
+        (plan.timing === "overnight" ? "，22:00 至次日 08:00" : ""),
     ],
-    ["交付与边界", limits(plan) + " 仅本人可读，不联网采集、不外发、不计费。请让 Mac 保持运行。"],
+    [
+      "交付与边界",
+      limits(plan) +
+        (plan.outline.selection
+          ? " 仅本人可读，请保持 Mac 运行。"
+          : " 仅本人可读，不联网采集、不外发、不计费。请让 Mac 保持运行。"),
+    ],
   ];
   return (
     <div className="plan-review">

@@ -115,3 +115,44 @@
     min-height: 44px;
   }
 }
+
+.omm-sources,
+.omm-evidence article {
+  display: grid;
+  gap: 8px;
+  border-top: 1px solid rgb(var(--mira-color-border));
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+}
+.omm-sources h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.omm-sources button.desk-tool {
+  min-height: 44px;
+  text-align: left;
+  white-space: normal;
+  justify-content: start;
+}
+.omm-evidence {
+  margin-block: 24px;
+}
+.omm-evidence h2 {
+  margin-bottom: 14px;
+}
+.omm-evidence h3 {
+  font: 500 1.13rem/1.5 var(--night-serif);
+}
+.omm-evidence details,
+.omm-evidence small,
+.omm-sources small {
+  font-size: 0.875rem;
+  color: rgb(var(--mira-color-text-secondary));
+}
+.omm-evidence details {
+  user-select: text;
+}
+.omm-evidence summary {
+  cursor: pointer;
+}
