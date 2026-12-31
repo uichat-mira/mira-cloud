@@ -24,7 +24,7 @@ The workspace has real Web/API packages and a separate prod-only infrastructure 
 
 ## Current decisions
 
-- **Identity:** [Cloud Auth](https://github.com/uichat-mira/cloud-auth) remains the unique account, device, authorization and service-credential authority. The independent Mira Cloud Web product will be an OAuth client; its Web OAuth/BFF contract is still a design proposal. The current Cloud Pi operator console may remain inside Cloud Auth.
+- **Identity:** [Cloud Auth](https://github.com/uichat-mira/cloud-auth) owns Mira ID and service grants. The [OMM 03/04 design and acceptance criteria](docs/architecture/omm-private-space-and-wake.md) place OMM alongside Desktop and Mobile as a first-party terminal. It inherits existing account grants without per-service consent in OMM. Cloud terminal authentication and ticket issuance still need implementation. Web login alone cannot confer terminal privileges.
 - **Runtime:** existing Cloud Pi is the prototype for cloud-owned agent runs, scheduling, chat and delivery. Avoid inventing a second execution kernel.
 - **Clients:** browser, Mira Mobile (WebView), Mira Desktop (OAuth Cloud Client and separately a local-first Capability Host), and IM channels.
 - **Work:** temporary and scheduled tasks, run status, artifacts, memory, skills/MCP, GitHub collaboration, and explicit cross-runtime handoff.

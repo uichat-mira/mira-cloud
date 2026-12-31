@@ -36,7 +36,7 @@ Mira Cloud 是独立产品；**未来新 Core/BFF 采用 Hono + Drizzle + Postgr
 
 ## 3. 单一事实来源
 
-- **Cloud Auth** 独立负责 Account、Device、OAuth、Cloud Session、Service Grant；自己的数据库不与 Core 合并。当前 OAuth V0 只有 Desktop/Mobile 原生客户端，未来 Web OAuth/BFF 需要另行授权变更。
+- **Cloud Auth** 独立负责 Account、Device、OAuth、Cloud Session、Service Grant；自己的数据库不与 Core 合并。本 ADR 形成时 OAuth V0 只支持原生客户端。截至 2026-12-31 已有开放应用 OAuth V1，第一方云端终端的目标与验收见 [OMM 03、04](../architecture/omm-private-space-and-wake.md)。
 - **Cloud Pi** 继续负责真实 Pi Runtime、Scheduler、Delivery、当前的文件型 Run/Trigger 状态。引入 Core 不等于 Cloud Pi 文件状态已迁移；禁止双主调度及无协议的数据库双写。
 - **Mira Cloud Core PostgreSQL（未来）** 将拥有新的 Task/Cloud Run 索引、记忆、成果元数据、交接与账号资源 ACL。跨端 Desktop 本地 Run 的事实仍由 Desktop 决定。
 - **GitHub** 拥有 Issue 契约、Project Status、PR、CI 与代码事实；Core 只引用和缓存有限投影，不复制 GitHub 管理权威。
@@ -61,7 +61,7 @@ Mira Cloud 是独立产品；**未来新 Core/BFF 采用 Hono + Drizzle + Postgr
 
 ## 6. 待批准 / 待验证清单
 
-1. Cloud Auth Web OAuth client 与 Core service audience/后台委托合同。
+1. Web 登录接入、Core 服务受众、Cloud Auth 云端终端身份与短票绑定、后台会话恢复及终止。
 2. PostgreSQL 精确版本、迁移与备份恢复演练、2C4G 真实峰值、连接池与成本预算。
 3. Cloud Pi 文件持久化到 Core PostgreSQL 的**唯一写入权威切换**及失败恢复；此前继续只读引用或使用已有受控接口。
 4. Cloud Pi / Core 最小安全通信（不可把 Cloud Pi 现有 loopback 管理端口直接暴露公网）。
