@@ -1,3 +1,4 @@
+import { Overnight } from "./overnight";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { z } from "zod";
@@ -7,6 +8,7 @@ const session = z.object({
   epoch: z.string().min(1),
   subject: z.string().min(1),
   expiresAt: z.iso.datetime(),
+  isolatedHost: z.boolean().optional(),
   hosting: z.enum(["none", "active", "refreshing", "pending", "reconnect"]),
 });
 const list = z.object({
@@ -216,6 +218,13 @@ export function AccountPage() {
               )}
             </div>
           </div>
+          {view.account.isolatedHost && (
+            <Overnight
+              key={view.account.epoch}
+              epoch={view.account.epoch}
+              enabled={["pending", "active"].includes(view.account.hosting)}
+            />
+          )}
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">已授权的服务</h2>

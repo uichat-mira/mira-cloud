@@ -1,3 +1,7 @@
+import { bodyLimit } from "hono/body-limit";
+import { command } from "../host/commands.js";
+import type { HostOptions } from "../host/host.js";
+import { Busy, Lost } from "../host/queue.js";
 import { Hono } from "hono";
 import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import type { CoreDb } from "../db/client.js";
@@ -18,18 +22,33 @@ export async function identity(
   config: Configuration,
   send: typeof fetch = fetch,
   now = Date.now,
+  hostOptions?: HostOptions,
 ) {
   const repository = store(db, config);
   await repository.ready();
+  const client = platform(config, send, now);
+  const host = hostOptions
+    ? (await import("../host/host.js")).spaceHost(repository, client, config, {
+        ...hostOptions,
+        now,
+      })
+    : undefined;
   return {
     origin: config.origin,
-    sessions: sessions(repository, platform(config, send, now), config, now),
+    host,
+    sessions: sessions(repository, client, config, now, host),
   };
 }
 export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.ProcessEnv) {
+  const mode = env["OMM_HOST"] ?? "off";
+  if (
+    mode !== "off" &&
+    (mode !== "isolated" || env["OMM_IDENTITY"] !== "on" || env["NODE_ENV"] === "production")
+  )
+    throw new Error("Isolated host requires non-production identity");
   if (!env["OMM_IDENTITY"] || env["OMM_IDENTITY"] === "off") return;
   if (!db || env["OMM_IDENTITY"] !== "on") throw new Error("Invalid identity setup");
-  return identity(db, configuration(env));
+  return identity(db, configuration(env), fetch, Date.now, mode === "isolated" ? {} : undefined);
 }
 export type Identity = Awaited<ReturnType<typeof identity>>;
 const cookie = "__Host-omm";
@@ -45,6 +64,7 @@ export function routes(provider: Identity) {
     const raw = getCookie(c, cookie);
     c.set("slot", raw && /^[\w-]{43}$/.test(raw) ? digest(raw) : "");
     c.set("epoch", c.req.header("x-omm-session") ?? "");
+    const writing = provider.host && c.req.path === "/api/v1/briefings";
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
       !callback &&
@@ -52,7 +72,7 @@ export function routes(provider: Identity) {
         c.req.header("x-omm-request") !== "1" ||
         (c.req.method === "POST" &&
           (c.req.header("origin") !== provider.origin ||
-            (c.req.raw.body !== null && c.req.header("content-length") !== "0"))))
+            (!writing && c.req.raw.body !== null && c.req.header("content-length") !== "0"))))
     ) {
       return c.json({ error: { code: "INVALID_REQUEST", requestId: c.get("requestId") } }, 403);
     }
@@ -97,6 +117,14 @@ export function routes(provider: Identity) {
   app.get("/services", async (c) =>
     c.json({ services: await api.list(c.get("slot"), c.get("epoch")) }),
   );
+  if (provider.host)
+    app.post("/briefings", bodyLimit({ maxSize: 98304 }), async (c) => {
+      if (c.req.header("content-type")?.split(";")[0] !== "application/json")
+        return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
+      const parsed = command.safeParse(await c.req.json<unknown>().catch(() => null));
+      if (!parsed.success) return c.json({ error: { code: "INVALID_AGREEMENT" } }, 400);
+      return c.json(await api.submit(c.get("slot"), c.get("epoch"), parsed.data));
+    });
   app.get("/reports/:key", async (c) => {
     const key = c.req.param("key");
     if (key.length > 256 || key.includes("\0")) return c.notFound();
@@ -104,6 +132,10 @@ export function routes(provider: Identity) {
     return value ? c.json(value) : c.notFound();
   });
   app.onError((error, c) => {
+    if (error instanceof Busy || error instanceof Lost) {
+      c.header("Retry-After", "2");
+      return c.json({ error: { code: "SPACE_BUSY", requestId: c.get("requestId") } }, 503);
+    }
     const [code, status] =
       error instanceof Expired
         ? (["LOGIN_REQUIRED", 401] as const)

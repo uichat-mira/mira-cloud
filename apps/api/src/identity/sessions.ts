@@ -1,3 +1,5 @@
+import type { SpaceHost } from "../host/host.js";
+import type { Command } from "../host/commands.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 
@@ -18,7 +20,13 @@ import {
 } from "./platform.js";
 import type { Store } from "./store.js";
 
-export function sessions(db: Store, api: Platform, config: Configuration, now = Date.now) {
+export function sessions(
+  db: Store,
+  api: Platform,
+  config: Configuration,
+  now = Date.now,
+  host?: SpaceHost,
+) {
   const hosted = hosting(db, api, now);
   const live = (slot: string) => and(eq(browsers.slot, slot), gt(browsers.until, new Date(now())));
   const pending = (purpose: Flow["purpose"]) => ({
@@ -179,7 +187,13 @@ export function sessions(db: Store, api: Platform, config: Configuration, now = 
     const { t, owner, binding } = await authenticate(slot);
     const hosting = await hosted.status(owner);
     await check(slot, binding);
-    return { subject: t.subject, epoch: digest(binding), expiresAt: t.expiresAt, hosting };
+    return {
+      ...(host ? { isolatedHost: true } : {}),
+      subject: t.subject,
+      epoch: digest(binding),
+      expiresAt: t.expiresAt,
+      hosting,
+    };
   }
   async function list(slot: string, epoch: string) {
     const { t, binding } = await authenticate(slot, epoch);
@@ -194,8 +208,21 @@ export function sessions(db: Store, api: Platform, config: Configuration, now = 
       reason,
     }));
   }
+  async function submit(slot: string, epoch: string, cmd: Command) {
+    if (!host) throw new Changed();
+    const { owner, binding } = await authenticate(slot, epoch);
+    const valid = () => check(slot, binding);
+    const result = await host.dispatch(owner, cmd, valid);
+    await valid();
+    return result;
+  }
   async function report(slot: string, epoch: string, key: string) {
     const { owner, binding } = await authenticate(slot, epoch);
+    if (host) {
+      const value = await host.read(owner, key);
+      await check(slot, binding);
+      return value;
+    }
     const [space] = await db.scoped({ owner }, (tx) =>
       tx
         .select()
@@ -208,5 +235,5 @@ export function sessions(db: Store, api: Platform, config: Configuration, now = 
     await check(slot, binding);
     return result;
   }
-  return { begin, offline, finish, logout, stop, account, list, report };
+  return { begin, offline, finish, logout, stop, account, list, report, submit };
 }

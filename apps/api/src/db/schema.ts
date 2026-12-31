@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  index,
+  primaryKey,
   boolean,
   pgPolicy,
   integer,
@@ -35,7 +37,11 @@ export const taskMetadata = pgTable(
 );
 export type TaskMetadata = typeof taskMetadata.$inferSelect;
 
-function privateRows(name: string, column: ReturnType<typeof sql>, setting: "owner" | "browser") {
+function privateRows(
+  name: string,
+  column: ReturnType<typeof sql>,
+  setting: "owner" | "browser" | "node",
+) {
   const match = sql`${column} = current_setting(${sql.raw("'omm." + setting + "'")}, true)`;
   return pgPolicy(name, { for: "all", using: match, withCheck: match });
 }
@@ -48,6 +54,7 @@ export const spaces = pgTable(
     marker: uuid("marker").defaultRandom().notNull(),
     node: text("node").notNull(),
     volume: uuid("volume").notNull(),
+    registered: boolean("host_registered").notNull().default(false),
     hostingEpoch: uuid("hosting_epoch").defaultRandom().notNull(),
     active: boolean("active").notNull().default(false),
   },
@@ -89,4 +96,57 @@ export const browsers = pgTable(
     until: timestamp("until", { withTimezone: true }).notNull(),
   },
   (t) => [privateRows("browser_slot", sql`${t.slot}`, "browser")],
+).enableRLS();
+
+// Only the next space wake is projected. All task state belongs to Pi.
+export const wakes = pgTable(
+  "omm_wakes",
+  {
+    spaceId: uuid("space_id")
+      .primaryKey()
+      .references(() => spaces.id),
+    node: text("node").notNull(),
+    writer: uuid("writer"),
+    epoch: integer("lease_epoch").notNull().default(0),
+    events: integer("event_seq").notNull().default(0),
+    until: timestamp("lease_until", { withTimezone: true }),
+    next: timestamp("next_wake_at", { withTimezone: true }),
+    dirty: boolean("dirty").notNull().default(true),
+    retry: timestamp("retry_at", { withTimezone: true }),
+    fault: text("fault"),
+    failures: integer("failures").notNull().default(0),
+  },
+  (t) => [
+    index("omm_wake_due").on(t.node, t.next),
+    index("omm_wake_dirty")
+      .on(t.node, t.retry, t.until)
+      .where(sql`${t.dirty}`),
+    check("lease_pair", sql`(${t.until} is null) = (${t.writer} is null)`),
+    privateRows("wake_node", sql`${t.node}`, "node"),
+  ],
+).enableRLS();
+
+export const charges = pgTable(
+  "omm_charges",
+  {
+    owner: text("owner")
+      .notNull()
+      .references(() => spaces.owner),
+    occurrence: text("occurrence").notNull(),
+    operation: text("operation").notNull(),
+    period: text("period").notNull(),
+    reserved: integer("reserved").notNull(),
+    actual: integer("actual"),
+    state: text("state", { enum: ["reserved", "unknown", "settled"] }).notNull(),
+    started: timestamp("started", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.owner, t.occurrence, t.operation] }),
+    index("omm_charge_month").on(t.owner, t.period),
+    privateRows("cost_owner", sql`${t.owner}`, "owner"),
+    check(
+      "charge_state",
+      sql`${t.reserved} >= 0 and ((${t.state}='settled' and ${t.actual} is not null and ${t.actual} >= 0) or (${t.state} in ('reserved','unknown') and ${t.actual} is null))`,
+    ),
+  ],
 ).enableRLS();

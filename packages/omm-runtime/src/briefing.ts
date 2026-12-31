@@ -1,0 +1,156 @@
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import { defineTask, type Harness } from "@earendil-works/pi-durable";
+import { key, reports, validBody } from "./delivery.ts";
+
+export type Source = {
+  appId: string;
+  serviceId: string;
+  resource: string;
+  revision: number;
+  compatibilityRevision: string;
+};
+export type Plan = {
+  occurrence: string;
+  dueAt: number;
+  grantId: string;
+  source: Source | null;
+  // A deposited private receipt can be delivered without any generator.
+  content: { kind: "receipt"; body: string } | { kind: "overnight" };
+};
+export type Progress = {
+  fingerprint: string;
+  checks: { at: number; observedAt: number | null; result: "checked" | "missed" | "paused" }[];
+  paused: boolean;
+  preparedAt: number | null;
+  reason: "revoked" | "ended" | null;
+};
+export type Permit = (plan: Plan) => Promise<"allow" | "revoked" | "retry">;
+export class Conflict extends Error {}
+type State = { phase: "step" };
+const hour = 3600000,
+  draftLead = 300000;
+const terminal = (result: "cancelled" | "delivered" | "missing") =>
+  ({ status: "terminal", outcome: { status: "completed", result } }) as const;
+const sleep = (until: number) =>
+  ({ status: "sleeping", until, checkpoint: { phase: "step" } }) as const;
+
+// One durable task per occurrence. Checkpoints, draft and receipt share one
+// transaction line. There is no independently scheduled PostgreSQL job.
+export function briefingTask(permit: Permit) {
+  return defineTask<Plan, State, "delivered" | "missing" | "cancelled">({
+    name: "omm.briefing",
+    version: 1,
+    initial: () => ({ phase: "step" }),
+    phases: {
+      step: async ({ input }, runtime, ctx) => {
+        const { occurrence, dueAt, content } = input;
+        const decision = await permit(input);
+        return runtime.commit(async (tx) => {
+          const at = runtime.now();
+          const report = await tx.doc(reports, occurrence, dueAt);
+          const p = report.progress;
+          if (!p) throw new Error("Missing agreement");
+          if (report.status === "cancelled") return terminal("cancelled");
+          if (decision === "retry") return sleep(at + 30000);
+          if (decision === "revoked") {
+            report.status = "cancelled";
+            p.reason = "revoked";
+            return terminal("cancelled");
+          }
+          if (content.kind === "overnight") {
+            // The isolated executor records real observation times. Never backfill
+            // observations during a restart, and never generate after the cutoff.
+            while (p.checks.length < 11) {
+              const target = dueAt - (11 - p.checks.length) * hour;
+              if (at < target) return sleep(target);
+              const result = p.paused ? "paused" : at - target >= draftLead ? "missed" : "checked";
+              p.checks.push({ at: target, observedAt: result === "checked" ? at : null, result });
+            }
+            if (at < dueAt - draftLead) return sleep(dueAt - draftLead);
+            if (at < dueAt && report.body === null) {
+              const count = p.checks.filter((c) => c.result === "checked").length;
+              report.body = `隔离演练 · 已按时检查 ${count}/11 次，跳过或错过 ${11 - count} 次。未采集外部数据。`;
+              p.preparedAt = at;
+              report.status = "ready";
+            }
+          }
+          if (at < dueAt) return sleep(dueAt);
+          if (report.body === null) {
+            report.status = "missing";
+            return terminal("missing");
+          }
+          report.status = "delivered";
+          report.deliveredAt = at;
+          return terminal("delivered");
+        }, ctx);
+      },
+    },
+    abort: ({ input }, runtime, ctx) =>
+      runtime.commit(async (tx) => {
+        const report = await tx.doc(reports, input.occurrence, input.dueAt);
+        if (report.status === "scheduled" || report.status === "ready") report.status = "cancelled";
+        return { status: "terminal", outcome: { status: "aborted" } };
+      }, ctx),
+  });
+}
+
+export async function agreements(
+  harness: Harness,
+  task: ReturnType<typeof briefingTask>,
+  now: () => number,
+) {
+  const root = await harness.root(context);
+  return {
+    async submit(plan: Plan, fingerprint: string) {
+      const { occurrence, dueAt, content } = plan;
+      if (
+        !Number.isSafeInteger(dueAt) ||
+        (content.kind === "receipt" && (!validBody(content.body) || !content.body.isWellFormed()))
+      )
+        throw new Conflict();
+      return root.commit(async (tx) => {
+        const report = await tx.doc(reports, key(occurrence), dueAt);
+        if (report.task !== null) {
+          if (report.progress?.fingerprint !== fingerprint || report.dueAt !== dueAt)
+            throw new Conflict();
+          return report.task;
+        }
+        const at = now();
+        if (dueAt <= at) throw new Conflict();
+        report.progress = {
+          fingerprint,
+          checks: [],
+          paused: false,
+          preparedAt: null,
+          reason: null,
+        };
+        if (content.kind === "receipt") {
+          report.body = content.body;
+          report.progress.preparedAt = at;
+          report.status = "ready";
+        }
+        const id = await tx.createTask(task, plan, {
+          ownership: { kind: "conversation" },
+          background: true,
+        });
+        report.task = id;
+        return id;
+      }, context);
+    },
+    async control(occurrence: string, action: "pause" | "resume" | "end") {
+      const id = await root.commit(async (tx) => {
+        const r = await tx.doc(reports, key(occurrence), 0);
+        if (!r.progress || r.task === null) throw new Conflict();
+        if (action === "end" && r.status === "cancelled") return r.task;
+        if (now() >= r.dueAt || r.status === "cancelled") throw new Conflict();
+        if (action === "end") {
+          r.status = "cancelled";
+          r.progress.reason = "ended";
+        } else r.progress.paused = action === "pause";
+        return r.task;
+      }, context);
+      if (action === "end") await harness.abortTask(id, context);
+      return id;
+    },
+  };
+}

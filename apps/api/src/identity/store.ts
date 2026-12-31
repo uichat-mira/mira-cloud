@@ -38,10 +38,13 @@ export function store(db: CoreDb, config: Configuration) {
       Buffer.concat([cipher.update(data.subarray(12, -16)), cipher.final()]).toString("utf8"),
     ) as unknown;
   }
-  function scoped<T>(scope: { owner?: string; slot?: string }, run: (tx: Tx) => Promise<T>) {
+  function scoped<T>(
+    scope: { owner?: string; slot?: string; node?: string },
+    run: (tx: Tx) => Promise<T>,
+  ) {
     return db.transaction(async (tx) => {
       await tx.execute(
-        sql`select set_config('omm.owner', ${scope.owner ?? ""}, true), set_config('omm.browser', ${scope.slot ?? ""}, true)`,
+        sql`select set_config('omm.node', ${scope.node ?? ""}, true), set_config('omm.owner', ${scope.owner ?? ""}, true), set_config('omm.browser', ${scope.slot ?? ""}, true)`,
       );
       return run(tx);
     });

@@ -25,8 +25,8 @@
   ],
   "exports": {
     ".": {
-      "types": "./dist/view.d.ts",
-      "default": "./dist/view.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   }
 }

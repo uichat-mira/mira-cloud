@@ -18,6 +18,7 @@ if (host !== "127.0.0.1" && host !== "0.0.0.0") {
 }
 const dbContext = createDbContext();
 const identity = await configuredIdentity(dbContext?.db, process.env);
+await identity?.host?.start();
 const app = createApp(dbContext ? { identity, databaseReady: () => databaseReady(dbContext) } : {});
 const server = serve({ fetch: app.fetch, hostname: host, port });
 console.info(JSON.stringify({ event: "api_started", host, port }));
@@ -27,15 +28,18 @@ function shutdown(signal: string): void {
   if (shuttingDown) return;
   shuttingDown = true;
   console.info(JSON.stringify({ event: "api_shutdown", signal }));
+  const closed = identity?.host?.close();
   server.close((error) => {
     if (error) {
       console.error(JSON.stringify({ event: "api_shutdown_failed" }));
       process.exitCode = 1;
     }
-    void dbContext?.close().catch(() => {
-      console.error(JSON.stringify({ event: "db_shutdown_failed" }));
-      process.exitCode = 1;
-    });
+    void Promise.resolve(closed)
+      .then(() => dbContext?.close())
+      .catch(() => {
+        console.error(JSON.stringify({ event: "db_shutdown_failed" }));
+        process.exitCode = 1;
+      });
   });
 }
 process.once("SIGINT", () => shutdown("SIGINT"));

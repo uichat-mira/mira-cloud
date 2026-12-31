@@ -2,8 +2,11 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { defineDocFamily, defineTask, type Harness, type TaskId } from "@earendil-works/pi-durable";
 import { compile, str } from "@earendil-works/pi-schema";
 
-type Outcome = "delivered" | "missing";
+import type { Progress } from "./briefing.ts";
+
+type Outcome = "delivered" | "missing" | "cancelled";
 type Delivery = {
+  progress?: Progress;
   task: TaskId<Outcome> | null;
   dueAt: number;
   body: string | null;
@@ -12,7 +15,7 @@ type Delivery = {
 };
 
 // One durable record for one accepted occurrence, scoped to this private SQLite session.
-const reports = defineDocFamily<Delivery, number>({
+export const reports = defineDocFamily<Delivery, number>({
   kind: "omm.private-report",
   version: 1,
   scope: "session",
@@ -51,14 +54,14 @@ export const deliverReport = defineTask<Schedule, { phase: "deliver" }, Outcome>
 });
 
 // Reject malformed IDs before the document store normalizes them to the same key.
-function key(id: string) {
+export function key(id: string) {
   if (!id || id.length > 256 || !id.isWellFormed() || id.includes("\0")) {
     throw new Error("Invalid occurrence");
   }
   return id;
 }
 
-const validBody = compile(str({ minLength: 1, maxLength: 65536, pattern: "\\S" })).check;
+export const validBody = compile(str({ minLength: 1, maxLength: 65536, pattern: "\\S" })).check;
 
 export async function privateReports(harness: Harness, now: () => number) {
   const root = await harness.root(context);
@@ -119,5 +122,14 @@ export async function readReport(harness: Harness, occurrence: string) {
   const report = await harness.snapshot(reports, key(occurrence), context);
   if (!report) return undefined;
   const { status, dueAt, deliveredAt } = report;
-  return { status, dueAt, deliveredAt, body: status === "delivered" ? report.body : null };
+  const p = report.progress;
+  return {
+    status,
+    dueAt,
+    deliveredAt,
+    ...(p
+      ? { checks: p.checks, paused: p.paused, reason: p.reason, preparedAt: p.preparedAt }
+      : {}),
+    body: status === "delivered" ? report.body : null,
+  };
 }

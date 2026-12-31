@@ -1,3 +1,6 @@
+import { usage, Limit, Pending } from "../../src/host/usage.js";
+import { wakeIndex, Lost } from "../../src/host/queue.js";
+import type { SpaceHost, Stage } from "../../src/host/host.js";
 import { fork } from "node:child_process";
 import { randomUUID, randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -41,7 +44,7 @@ const env = {
   MIRA_CLOUD_KEY: random(),
   OMM_SEAL_KEY: random(),
   OMM_SPACE_ROOT: "/",
-  OMM_NODE: "test",
+  OMM_NODE: "test-" + randomBytes(5).toString("hex"),
   OMM_VOLUME: randomUUID(),
 };
 const ctx = createDbContext(env)!;
@@ -55,6 +58,8 @@ const [alice, bob, carol, dave, ellen] = accounts;
 const active = new Map<string, Tokens>();
 const codes = new Map<string, Tokens>();
 const refreshed = new Set<string>();
+let unavailable = false;
+let enabled: string[] = [];
 let lost = false,
   rotations = 0;
 function issue(subject: string, offline: boolean, id: string = randomUUID()): Tokens {
@@ -106,8 +111,34 @@ const send: typeof fetch = async (url, init) => {
   if (headers.get("x-mira-cloud-key") !== env.MIRA_CLOUD_KEY) throw new Error("wrong client");
   const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, string>;
   const access = headers.get("authorization")?.slice(7) ?? "";
-  if (String(url).endsWith("/session")) return verify(access);
-  if (String(url).endsWith("/services")) return Response.json({ services: [], compatibility: [] });
+  if (String(url).endsWith("/session"))
+    return unavailable ? new Response(null, { status: 503 }) : verify(access);
+  if (String(url).endsWith("/services")) {
+    const entries = enabled.map((serviceId) => ({
+      appId: "instance-" + serviceId,
+      serviceId,
+      revision: 1,
+      manifestRevision: 1,
+      resource: "https://" + serviceId + ".example/mcp",
+    }));
+    return Response.json({
+      services: entries.map((e) => ({
+        ...e,
+        name: e.serviceId,
+        projectId: e.serviceId,
+        appName: e.serviceId,
+        type: "mcp",
+        scopes: [],
+        protocol: { name: "mcp", version: "2026-07-28", endpoint: e.resource },
+      })),
+      compatibility: entries.map((e) => ({
+        ...e,
+        status: "available",
+        reason: "unrestricted",
+        compatibilityRevision: digest(e.appId),
+      })),
+    });
+  }
   if (String(url).endsWith("/revoke")) {
     for (const t of active.values())
       if (
@@ -125,6 +156,8 @@ const send: typeof fetch = async (url, init) => {
 };
 const host = hosting(db, platform(cfg, send, clock), clock);
 let app: ReturnType<typeof createApp>;
+let runner: SpaceHost;
+let observe: ((stage: Stage) => Promise<void>) | undefined;
 const slots = new Set<string>();
 beforeAll(async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "omm-t3-")));
@@ -134,13 +167,20 @@ beforeAll(async () => {
   await admin.pool.query(
     "GRANT SELECT,INSERT,UPDATE,DELETE ON omm_spaces,omm_terminals,omm_browsers TO " + role,
   );
-  app = createApp({ identity: await identity(ctx.db, cfg, send, clock) });
+  await admin.pool.query("GRANT SELECT,INSERT,UPDATE ON omm_wakes,omm_charges TO " + role);
+  await admin.pool.query("GRANT SELECT ON omm_host_inventory TO " + role);
+  const id = await identity(ctx.db, cfg, send, clock, { observe: (s) => observe?.(s) });
+  runner = id.host!;
+  app = createApp({ identity: id });
 });
 afterAll(async () => {
+  await runner?.close();
   await ctx.close();
   if (env.OMM_SPACE_ROOT !== "/") await rm(env.OMM_SPACE_ROOT, { recursive: true });
   await admin.pool.query("DELETE FROM omm_browsers WHERE slot=ANY($1)", [[...slots]]);
-  for (const table of ["omm_terminals", "omm_spaces"])
+  await admin.pool.query("DELETE FROM omm_wakes WHERE node=$1", [cfg.disk.node]);
+  await admin.pool.query("REVOKE ALL ON omm_wakes,omm_charges,omm_host_inventory FROM " + role);
+  for (const table of ["omm_charges", "omm_terminals", "omm_spaces"])
     await admin.pool.query("DELETE FROM " + table + " WHERE owner=ANY($1)", [accounts.map(owner)]);
   await admin.pool.query("REVOKE ALL ON omm_spaces,omm_terminals,omm_browsers FROM " + role);
   await admin.pool.query("DROP ROLE " + role);
@@ -193,7 +233,19 @@ function browser() {
     }
     return { owner: owner(subject), id: t.terminalId };
   }
-  return { login, call };
+  const post = async (body: unknown) =>
+    app.request("/api/v1/briefings", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: {
+        origin: cfg.origin,
+        cookie,
+        "x-omm-request": "1",
+        "x-omm-session": epoch,
+        "content-type": "application/json",
+      },
+    });
+  return { login, call, post };
 }
 
 it("provisions once, scopes a reused connection, denies foreign identifiers and keeps the browser opaque", async () => {
@@ -215,7 +267,7 @@ it("provisions once, scopes a reused connection, denies foreign identifiers and 
     db.scoped({ owner: owner(alice) }, (tx) => tx.update(spaces).set({ owner: "wrong" })),
   ).rejects.toThrow();
   expect((await a.call("reports/unknown")).status).toBe(404);
-  // Only the fixture writes. The HTTP application has no execution endpoint.
+  // Seed two legacy reports directly to verify that the HTTP read path stays compatible.
   const { openPrivateSpace } = await import("../../../../packages/omm-runtime/dist/space.js");
   const occurrence = "day/1";
   for (const [i, body] of ["A's private report", "B's private report"].entries()) {
@@ -354,3 +406,345 @@ it("merges 50 demands across two processes, never retries a lost result or a cra
     server.close();
   }
 }, 30000);
+
+it("accepts 100 identical POSTs, fences stale closes and recovers a missing index without advancing a cold view", async () => {
+  const a = browser(),
+    b = browser();
+  await a.login(alice);
+  await b.login(bob);
+  const cmd = {
+    action: "schedule",
+    occurrence: "receipt-1",
+    dueAt: now + 20000,
+    content: { kind: "receipt", body: "A only" },
+  };
+  expect((await a.post(cmd)).status).toBe(409);
+  await a.login(alice, true);
+  await b.login(bob, true);
+  const responses = await Promise.all(Array.from({ length: 100 }, () => a.post(cmd)));
+  expect(new Set(responses.map((r) => r.status))).toEqual(new Set([200]));
+  expect((await a.post({ ...cmd, content: { kind: "receipt", body: "other" } })).status).toBe(409);
+  expect((await a.post({ ...cmd, owner: bob })).status).toBe(400);
+  expect((await b.post({ ...cmd, content: { kind: "receipt", body: "B only" } })).status).toBe(200);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const ownerA = owner(alice);
+  const target = { owner: ownerA, spaceId: (await index.locate(ownerA)).id };
+  const row = async () =>
+    (await admin.pool.query("select * from omm_wakes where space_id=$1", [target.spaceId])).rows[0];
+  expect((await row()).next_wake_at.getTime()).toBe(cmd.dueAt);
+  now = cmd.dueAt + 10;
+  expect(await (await a.call("reports/receipt-1")).json()).toMatchObject({
+    body: null,
+    status: "ready",
+  });
+  expect((await row()).next_wake_at.getTime()).toBe(cmd.dueAt);
+  await runner.scanOnce();
+  expect(await (await a.call("reports/receipt-1")).json()).toMatchObject({
+    body: "A only",
+    deliveredAt: now,
+  });
+  expect(await (await b.call("reports/receipt-1")).json()).toMatchObject({
+    body: "B only",
+    deliveredAt: now,
+  });
+  for (const phase of ["settled", "closing", "closed"]) {
+    observe = async (stage) => {
+      if (stage === phase) await index.signal(target);
+    };
+    expect((await a.post(cmd)).status).toBe(200);
+    expect((await row()).dirty).toBe(true);
+    observe = undefined;
+    await runner.scanOnce();
+    expect((await row()).dirty).toBe(false);
+  }
+  const old = await index.claim(target, true);
+  await admin.pool.query(
+    "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1",
+    [target.spaceId],
+  );
+  const latest = await index.claim(target, true);
+  await expect(index.finish(old, null)).rejects.toThrow(Lost);
+  await index.finish(latest, null);
+  await admin.pool.query("delete from omm_wakes where node=$1", [cfg.disk.node]);
+  expect(await runner.rebuild()).toBeGreaterThanOrEqual(2);
+  await runner.scanOnce();
+  expect((await row()).dirty).toBe(false);
+  expect((await a.call("reports/receipt-1")).status).toBe(200);
+  expect(runner.stats()).toEqual({ active: 0, lanes: 0, foreground: 0, pending: 0, backlog: 0 });
+}, 30000);
+
+it("serializes the last available budget and retains an unknown result until reconciliation", async () => {
+  const meter = usage(db, clock);
+  const attempt = { owner: owner(alice), occurrence: "budget", operation: "send" };
+  let calls = 0;
+  const send = async () => {
+    calls++;
+    throw new Error("response lost");
+  };
+  await expect(meter.attempt(attempt, 6, 10, send)).rejects.toThrow("response lost");
+  await expect(meter.attempt(attempt, 6, 10, send)).rejects.toThrow(Pending);
+  await expect(meter.attempt({ ...attempt, operation: "next" }, 5, 10, send)).rejects.toThrow(
+    Limit,
+  );
+  expect(calls).toBe(1);
+  await meter.settle(attempt, 3);
+  const attempts = await Promise.allSettled(
+    Array.from({ length: 8 }, (_, i) =>
+      meter.attempt({ ...attempt, operation: "final-" + i }, 7, 10, async () => ({
+        value: "ok",
+        actual: 7,
+      })),
+    ),
+  );
+  expect(attempts.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  expect(attempts.filter((r) => r.status === "rejected" && r.reason instanceof Limit)).toHaveLength(
+    7,
+  );
+});
+
+it("rediscovers killed writers and keeps the original receipt when the process dies after delivery", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const space = await index.locate(owner(alice));
+  const server = createServer((req, res) => {
+    const token = req.headers.authorization?.slice(7) ?? "";
+    void (async () => {
+      const r = verify(token);
+      res.writeHead(r.status, { "content-type": "application/json" });
+      res.end(await r.text());
+    })();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error();
+  const origin = "http://127.0.0.1:" + addr.port;
+  async function kill(stage: Stage, key: string, delivery = false) {
+    const processChild = fork(new URL("../fixtures/kill-host.ts", import.meta.url), [], {
+      env,
+      execArgv: ["--import", "tsx"],
+    });
+    const exit = once(processChild, "exit");
+    processChild.send({ stage, time: now, origin, owner: owner(alice), key, delivery });
+    try {
+      expect(await exit).toEqual([null, "SIGKILL"]);
+    } finally {
+      if (processChild.exitCode === null && !processChild.signalCode) processChild.kill();
+    }
+    await admin.pool.query(
+      "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1 and writer is not null",
+      [space.id],
+    );
+    await runner.scanOnce();
+  }
+  try {
+    for (const stage of [
+      "claim",
+      "open",
+      "commit",
+      "settled",
+      "closing",
+      "closed",
+      "indexed",
+    ] as const) {
+      const occurrence = "fault-" + stage;
+      await kill(stage, occurrence);
+      const read = await a.call("reports/" + occurrence);
+      expect(read.status, stage).toBe(["claim", "open"].includes(stage) ? 404 : 200);
+      expect(
+        (
+          await a.post({
+            action: "schedule",
+            occurrence,
+            dueAt: now + 10000,
+            content: { kind: "receipt", body: "persisted" },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    now += 12000;
+    const deliveredAt = now;
+    await kill("settled", "fault-commit", true);
+    now += 30000;
+    await runner.scanOnce();
+    for (const stage of ["claim", "open", "commit", "settled", "closing", "closed", "indexed"]) {
+      expect(await (await a.call("reports/fault-" + stage)).json()).toMatchObject({
+        body: "persisted",
+        deliveredAt,
+      });
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}, 60000);
+
+it("fails closed on lost index writes or identity service and revokes only the affected sibling", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  enabled = ["news", "mail"];
+  const dueAt = now + 60000;
+  const plan = (id: string) => ({
+    action: "schedule",
+    occurrence: "source-" + id,
+    dueAt,
+    source: { appId: "instance-" + id, serviceId: id },
+    content: { kind: "receipt", body: id },
+  });
+  await admin.pool.query("REVOKE UPDATE ON omm_wakes FROM " + role);
+  try {
+    expect((await a.post(plan("mail"))).status).toBe(503);
+    expect((await a.call("reports/source-mail")).status).toBe(404);
+  } finally {
+    await admin.pool.query("GRANT UPDATE ON omm_wakes TO " + role);
+  }
+  for (const id of enabled) expect((await a.post(plan(id))).status).toBe(200);
+  enabled = ["news"];
+  now = dueAt + 100;
+  unavailable = true;
+  try {
+    await runner.scanOnce();
+  } finally {
+    unavailable = false;
+  }
+  expect(await (await a.call("reports/source-news")).json()).toMatchObject({
+    status: "ready",
+    body: null,
+  });
+  now += 5000;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/source-mail")).json()).toMatchObject({
+    status: "cancelled",
+    body: null,
+    reason: "revoked",
+  });
+  expect(await (await a.call("reports/source-news")).json()).toMatchObject({
+    status: "delivered",
+    body: "news",
+    deliveredAt: now,
+  });
+  enabled = [];
+});
+
+it("keeps a new request received while close is in flight and rejects a failed close as clean", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const plan = (occurrence: string) => ({
+    action: "schedule",
+    occurrence,
+    dueAt: now + 30000,
+    content: { kind: "receipt", body: occurrence },
+  });
+  let second: Promise<Response> | undefined;
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const id = (await index.locate(owner(alice))).id;
+  const inspect = async () =>
+    (await admin.pool.query("select event_seq,dirty from omm_wakes where space_id=$1", [id]))
+      .rows[0];
+  observe = async (stage) => {
+    if (stage !== "closing") return;
+    observe = undefined;
+    const before = (await inspect()).event_seq;
+    second = a.post(plan("arrived"));
+    for (let i = 0; i < 200; i++) {
+      if ((await inspect()).event_seq > before) return;
+      await delay(5);
+    }
+    throw new Error("event missing");
+  };
+  expect((await a.post(plan("original"))).status).toBe(200);
+  expect((await second)?.status).toBe(200);
+  observe = async (stage) => {
+    if (stage === "closed") throw new Error("lost close acknowledgement");
+  };
+  try {
+    expect((await a.post(plan("uncertain-close"))).status).toBe(503);
+  } finally {
+    observe = undefined;
+  }
+  expect((await inspect()).dirty).toBe(true);
+  now += 31000;
+  await runner.scanOnce();
+  for (const name of ["arrived", "original", "uncertain-close"]) {
+    expect(await (await a.call("reports/" + name)).json()).toMatchObject({
+      body: name,
+      deliveredAt: now,
+    });
+  }
+});
+
+it("does not take over an expired lease while the original SQLite writer remains alive", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const index = wakeIndex(db, cfg.disk.node, clock);
+  const space = await index.locate(owner(alice));
+  const second = (await identity(ctx.db, cfg, send, clock, {})).host!;
+  const cmd = {
+    action: "schedule",
+    occurrence: "lease-fence",
+    dueAt: now + 10000,
+    content: { kind: "receipt", body: "one owner" },
+  };
+  let attempts = 0;
+  observe = async (stage) => {
+    if (stage !== "commit") return;
+    await admin.pool.query(
+      "update omm_wakes set lease_until=now()-interval '1 second' where space_id=$1",
+      [space.id],
+    );
+    attempts = await second.scanOnce();
+  };
+  try {
+    expect((await a.post(cmd)).status).toBe(503);
+    expect(attempts).toBe(1);
+    const row = (
+      await admin.pool.query("select dirty,fault from omm_wakes where space_id=$1", [space.id])
+    ).rows[0];
+    expect(row).toMatchObject({ dirty: true, fault: "unavailable" });
+  } finally {
+    observe = undefined;
+    await second.close();
+  }
+  expect((await a.post(cmd)).status).toBe(200);
+  now += 40000;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/lease-fence")).json()).toMatchObject({
+    body: "one owner",
+    status: "delivered",
+  });
+});
+
+it("a new offline grant cannot revive a stopped terminal's pending delivery", async () => {
+  const a = browser();
+  await a.login(alice);
+  await a.login(alice, true);
+  const dueAt = now + 15000;
+  const plan = (occurrence: string) => ({
+    action: "schedule",
+    occurrence,
+    dueAt,
+    content: { kind: "receipt", body: occurrence },
+  });
+  expect((await a.post(plan("before-stop"))).status).toBe(200);
+  expect((await a.call("auth/stop", "POST")).status).toBe(204);
+  await a.login(alice, true);
+  expect((await a.post(plan("after-stop"))).status).toBe(200);
+  now = dueAt;
+  await runner.scanOnce();
+  expect(await (await a.call("reports/before-stop")).json()).toMatchObject({
+    status: "cancelled",
+    reason: "revoked",
+    body: null,
+    deliveredAt: null,
+  });
+  expect(await (await a.call("reports/after-stop")).json()).toMatchObject({
+    status: "delivered",
+    body: "after-stop",
+    deliveredAt: dueAt,
+  });
+});

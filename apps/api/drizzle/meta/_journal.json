@@ -29,6 +29,20 @@
       "when": 1798701819569,
       "tag": "0003_hosting_epoch",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798703601070,
+      "tag": "0004_space_wake",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798703601505,
+      "tag": "0005_host_inventory",
+      "breakpoints": true
     }
   ]
 }
