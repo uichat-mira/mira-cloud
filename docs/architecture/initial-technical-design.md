@@ -32,14 +32,14 @@ Browser / Mobile WebView -- HTTPS --> Caddy
 Desktop native Cloud Client --> protected API / existing local Backend
 ~~~
 
-初期 BFF/Core 为一个 Node 进程的模块化单体；Cloud Pi 在另一个进程继续运行。其 loopback 管理 API **不得直接对公网开放**。Cloud Auth 是独立服务，其现有 OAuth V0 只面向 native clients，Web OAuth 必须先形成新的真实授权合同。
+初期 BFF/Core 为一个 Node 进程的模块化单体；Cloud Pi 在另一个进程继续运行。其 loopback 管理 API **不得直接对公网开放**。Cloud Auth 独立提供原生会话和应用 OAuth。[OMM 03](omm-03-identity.md) 在隔离环境对接第一方云端终端合同，正式登记和恢复验收仍待完成。
 
 建议未来内部模块：identity-adapter、tasks、run-observer、schedule-adapter、artifacts、memory、handoffs、github、capabilities、audit。HTTP Handler 做认证/参数校验/调度调用，service 承担领域语义，repository 负责 Drizzle 查询；不能把长时 Pi Run 放在 HTTP Request 生命周期内等待。
 
 ## 3. API 和安全合同
 
 - 采用 Hono、Node Adapter、TypeScript strict、Zod 输入验证；建议稳定 API 前缀 /api/v1，确切路由在实现卡冻结。Hono RPC 仅是客户端类型便利，不代替外部运行时校验和版本合同。
-- 新 Web BFF 通过 Cloud Auth 未来正式注册的 OAuth Web client 获取受众正确的 service credential；浏览器只保留 HttpOnly、Secure、SameSite Cookie，写操作校验 CSRF/Origin。
+- Web BFF 按第一方云端终端合同登录并获取绑定到目标资源的服务短票。浏览器只保留 HttpOnly、Secure、SameSite 业务 Cookie，写操作校验 Origin 和会话上下文。
 - Mobile WebView 与 native session 分离，不在 URL/JSBridge/localStorage 传递长效 token。Desktop 原生云登录在本地 Backend/安全 IPC 内处理，Renderer 不直接拿高权 Bearer。
 - 请求体里的 accountId、runtimeInstanceId、GitHub Installation ID、模型 Tool 输出均非可信主体声明；每个资源都按 authenticated account/owner/scope/permission 校验。
 - 写操作提供 Idempotency-Key、稳定错误码、requestId、受限重试和审计。返回“请求已提交”不能代表 Run 已完成；取消请求也不等于取消成功。
@@ -81,7 +81,7 @@ packages/
   design-tokens/          # generated from pinned Mira Desktop source
 ~~~
 
-根工作区已具备 Node 24、pinned pnpm、TypeScript strict、格式/静态检查和 Vitest T1 工具底座，且已初始化本地 React Web、Hono API 及单表 PostgreSQL/Drizzle；其他领域模块、OAuth、Agent 能力仍未实现。应用依赖版本由未来 implementation PR 按锁文件精确锁定并验证；本文档不创造业务实现。
+根工作区已具备 Node 24、pinned pnpm、TypeScript strict、格式/静态检查和 Vitest T1 工具底座，且已初始化本地 React Web、Hono API 及 PostgreSQL/Drizzle。[身份接入与私人空间](omm-03-identity.md) 已有隔离验证，后台执行仍待接入。应用依赖版本由未来 implementation PR 按锁文件精确锁定并验证；本文档不创造业务实现。
 
 ## 6. 实时、Skills、MCP、记忆和成本
 

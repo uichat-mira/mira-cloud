@@ -1,3 +1,4 @@
+import { configuredIdentity } from "./identity/routes.js";
 import { serve } from "@hono/node-server";
 import { z } from "zod";
 import { createApp } from "./app.js";
@@ -16,7 +17,8 @@ if (host !== "127.0.0.1" && host !== "0.0.0.0") {
   throw new Error("Unsupported API bind host");
 }
 const dbContext = createDbContext();
-const app = createApp(dbContext ? { databaseReady: () => databaseReady(dbContext) } : {});
+const identity = await configuredIdentity(dbContext?.db, process.env);
+const app = createApp(dbContext ? { identity, databaseReady: () => databaseReady(dbContext) } : {});
 const server = serve({ fetch: app.fetch, hostname: host, port });
 console.info(JSON.stringify({ event: "api_started", host, port }));
 

@@ -1,3 +1,4 @@
+import { routes, type Identity } from "./identity/routes.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Hono } from "hono";
@@ -20,6 +21,7 @@ function parseQuery(url: string): Record<string, string> {
 }
 
 export interface AppDependencies {
+  identity?: Identity | undefined;
   databaseReady?: () => Promise<boolean>;
 }
 
@@ -100,6 +102,13 @@ export function createApp(deps: AppDependencies = {}): Hono<Env> {
       405,
     );
   });
+
+  if (deps.identity) app.route("/api/v1", routes(deps.identity));
+  else
+    app.get("/api/v1/session", (c) => {
+      c.header("Cache-Control", "no-store");
+      return c.json({ enabled: false });
+    });
 
   app.notFound((c) =>
     c.json(

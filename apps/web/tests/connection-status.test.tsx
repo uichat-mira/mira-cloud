@@ -114,7 +114,7 @@ describe("live status panel", () => {
     render(<ConnectionPanel fetcher={fetcherFor(ready)} />);
     expect(screen.getByRole("heading", { name: "基础服务连接" })).toBeTruthy();
     expect(await screen.findByText("基础设施已就绪")).toBeTruthy();
-    expect(screen.getByText(/用户登录、Agent 和任务执行仍未接入/)).toBeTruthy();
+    expect(screen.getByText(/登录状态请在私人空间查看，委托执行尚未开放/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "重新检查基础服务" })).toBeTruthy();
   });
 

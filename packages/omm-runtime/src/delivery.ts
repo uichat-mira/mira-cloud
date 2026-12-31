@@ -111,11 +111,13 @@ export async function privateReports(harness: Harness, now: () => number) {
       return (await lookup(occurrence))?.status;
     },
 
-    async read(occurrence: string) {
-      const report = await lookup(occurrence);
-      if (!report) return undefined;
-      const { status, dueAt, deliveredAt } = report;
-      return { status, dueAt, deliveredAt, body: status === "delivered" ? report.body : null };
-    },
+    read: (occurrence: string) => readReport(harness, occurrence),
   };
+}
+
+export async function readReport(harness: Harness, occurrence: string) {
+  const report = await harness.snapshot(reports, key(occurrence), context);
+  if (!report) return undefined;
+  const { status, dueAt, deliveredAt } = report;
+  return { status, dueAt, deliveredAt, body: status === "delivered" ? report.body : null };
 }

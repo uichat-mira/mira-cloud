@@ -1,9 +1,14 @@
+import { lazy, Suspense } from "react";
 import { Settings, Sunrise } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ConnectionPanel } from "../features/connection/connection-panel";
 import { GeneralSettingsPage } from "../features/settings/general-settings";
 import { Coast } from "../features/workspace-shell/coast";
 import { DeskFrame, type Tab } from "../features/workspace-shell/desk-frame";
+
+const AccountPage = lazy(() =>
+  import("../features/account/account").then((m) => ({ default: m.AccountPage })),
+);
 
 const paths = { home: "/", work: "/tasks", library: "/artifacts" } as const;
 
@@ -36,6 +41,11 @@ function EmptyDesk({ tab }: { tab: Tab | null }) {
         <p className="text-text-secondary">
           {tab ? "工作服务尚未接入，委托与成果暂不可用。" : "请返回工作台。"}
         </p>
+        {tab && (
+          <Link className="desk-tool mt-4 mr-4" to="/account">
+            私人空间
+          </Link>
+        )}
         <Link className="desk-tool mt-4" to={tab ? "/diagnostics" : "/"}>
           {tab ? "连接诊断" : "返回工作台"}
         </Link>
@@ -61,7 +71,11 @@ export function CloudApp() {
       }
     >
       <main className="desk-wrap">
-        {pathname === "/diagnostics" ? (
+        {pathname === "/account" ? (
+          <Suspense fallback={<p role="status">正在打开私人空间…</p>}>
+            <AccountPage />
+          </Suspense>
+        ) : pathname === "/diagnostics" ? (
           <section className="mt-8">
             <h1 className="mb-4 text-xl font-semibold">连接诊断</h1>
             <ConnectionPanel />

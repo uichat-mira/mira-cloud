@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import {
   check,
+  boolean,
+  pgPolicy,
   integer,
   pgTable,
   text,
@@ -32,3 +34,59 @@ export const taskMetadata = pgTable(
   ],
 );
 export type TaskMetadata = typeof taskMetadata.$inferSelect;
+
+function privateRows(name: string, column: ReturnType<typeof sql>, setting: "owner" | "browser") {
+  const match = sql`${column} = current_setting(${sql.raw("'omm." + setting + "'")}, true)`;
+  return pgPolicy(name, { for: "all", using: match, withCheck: match });
+}
+
+export const spaces = pgTable(
+  "omm_spaces",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    owner: text("owner").notNull().unique(),
+    marker: uuid("marker").defaultRandom().notNull(),
+    node: text("node").notNull(),
+    volume: uuid("volume").notNull(),
+    hostingEpoch: uuid("hosting_epoch").defaultRandom().notNull(),
+    active: boolean("active").notNull().default(false),
+  },
+  (t) => [privateRows("space_owner", sql`${t.owner}`, "owner")],
+).enableRLS();
+
+export const terminals = pgTable(
+  "omm_terminals",
+  {
+    id: uuid("id").primaryKey(),
+    owner: text("owner")
+      .notNull()
+      .references(() => spaces.owner),
+    purpose: text("purpose", { enum: ["interactive", "offline"] }).notNull(),
+    version: integer("version").notNull().default(1),
+    sealed: text("sealed").notNull(),
+    phase: text("phase", { enum: ["active", "refreshing", "uncertain"] })
+      .notNull()
+      .default("active"),
+    changed: timestamp("changed", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("one_hosted_terminal")
+      .on(t.owner)
+      .where(sql`${t.purpose} = 'offline'`),
+    check("terminal_kind", sql`${t.purpose} in ('interactive','offline')`),
+    check("terminal_phase", sql`${t.phase} in ('active','refreshing','uncertain')`),
+    privateRows("terminal_owner", sql`${t.owner}`, "owner"),
+  ],
+).enableRLS();
+
+export const browsers = pgTable(
+  "omm_browsers",
+  {
+    slot: text("slot").primaryKey(),
+    binding: text("binding"),
+    flow: text("flow"),
+    attempt: uuid("attempt"),
+    until: timestamp("until", { withTimezone: true }).notNull(),
+  },
+  (t) => [privateRows("browser_slot", sql`${t.slot}`, "browser")],
+).enableRLS();

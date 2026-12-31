@@ -44,6 +44,9 @@ importers:
       '@hono/node-server':
         specifier: 2.1.6
         version: 2.1.6(hono@4.13.17)
+      '@mira-cloud/omm-runtime':
+        specifier: workspace:*
+        version: link:../../packages/omm-runtime
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@types/pg@8.23.1)(pg@8.23.1)
