@@ -1,3 +1,7 @@
+import { stream } from "hono/streaming";
+import type { LanguageModel } from "@mira-cloud/omm-runtime";
+import { configuredModel, planner } from "../planning/service.js";
+import { requestPlan } from "../planning/plan.js";
 import { bodyLimit } from "hono/body-limit";
 import { command, edits } from "../host/commands.js";
 import type { HostOptions } from "../host/host.js";
@@ -24,6 +28,7 @@ export async function identity(
   now = Date.now,
   hostOptions?: HostOptions,
   displayName?: (subject: string) => string | undefined,
+  model?: LanguageModel,
 ) {
   const repository = store(db, config);
   await repository.ready();
@@ -37,6 +42,7 @@ export async function identity(
   return {
     origin: config.origin,
     displayName,
+    planning: host && model ? planner(repository, model, now) : undefined,
     host,
     sessions: sessions(repository, client, config, now, host),
   };
@@ -50,7 +56,15 @@ export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.Pro
     throw new Error("Isolated host requires non-production identity");
   if (!env["OMM_IDENTITY"] || env["OMM_IDENTITY"] === "off") return;
   if (!db || env["OMM_IDENTITY"] !== "on") throw new Error("Invalid identity setup");
-  return identity(db, configuration(env), fetch, Date.now, mode === "isolated" ? {} : undefined);
+  return identity(
+    db,
+    configuration(env),
+    fetch,
+    Date.now,
+    mode === "isolated" ? {} : undefined,
+    undefined,
+    configuredModel(env),
+  );
 }
 export type Identity = Awaited<ReturnType<typeof identity>>;
 const cookie = "__Host-omm";
@@ -66,7 +80,8 @@ export function routes(provider: Identity) {
     const raw = getCookie(c, cookie);
     c.set("slot", raw && /^[\w-]{43}$/.test(raw) ? digest(raw) : "");
     c.set("epoch", c.req.header("x-omm-session") ?? "");
-    const writing = provider.host && ["/api/v1/briefings", "/api/v1/desk"].includes(c.req.path);
+    const writing =
+      provider.host && ["/api/v1/briefings", "/api/v1/desk", "/api/v1/plans"].includes(c.req.path);
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
       !callback &&
@@ -117,11 +132,46 @@ export function routes(provider: Identity) {
   });
   app.get("/session", async (c) => {
     const account = await api.account(c.get("slot"));
-    return c.json({ ...account, displayName: provider.displayName?.(account.subject) });
+    return c.json({
+      ...account,
+      planner: provider.planning?.name,
+      displayName: provider.displayName?.(account.subject),
+    });
   });
   app.get("/services", async (c) =>
     c.json({ services: await api.list(c.get("slot"), c.get("epoch")) }),
   );
+  const plans = provider.planning;
+  if (plans) {
+    app.post("/plans", bodyLimit({ maxSize: 16384 }), async (c) => {
+      if (c.req.header("content-type")?.split(";")[0] !== "application/json")
+        return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
+      const parsed = requestPlan.safeParse(await c.req.json<unknown>().catch(() => null));
+      if (!parsed.success) return c.json({ error: { code: "INVALID_PLAN" } }, 400);
+      const access = await api.prepare(c.get("slot"), c.get("epoch"), parsed.data.sourceId);
+      c.header("Content-Type", "application/x-ndjson; charset=utf-8");
+      c.header("X-Accel-Buffering", "no");
+      return stream(c, async (out) => {
+        const ctl = new AbortController();
+        out.onAbort(() => ctl.abort());
+        const signal = AbortSignal.any([c.req.raw.signal, ctl.signal]);
+        const write = (event: object) => out.write(JSON.stringify(event) + "\n");
+        try {
+          await write({ event: "start" });
+          const done = await plans.generate(parsed.data, access, signal, (goal) => {
+            if (!signal.aborted) void write({ event: "preview", goal });
+          });
+          if (!signal.aborted) await write({ event: "complete", ...done });
+        } catch (e) {
+          if (!signal.aborted)
+            await write({
+              event: "error",
+              code: e instanceof Expired ? "expired" : e instanceof Busy ? "busy" : "unavailable",
+            });
+        }
+      });
+    });
+  }
   if (provider.host) {
     app.get("/desk", async (c) => c.json(await api.desk(c.get("slot"), c.get("epoch"))));
     app.post("/desk", bodyLimit({ maxSize: 32768 }), async (c) => {

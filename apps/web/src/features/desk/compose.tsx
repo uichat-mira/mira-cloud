@@ -13,13 +13,19 @@ import {
   type Work,
 } from "./client";
 
-export type Editor = { draft?: Work; source?: Work; review?: boolean };
+export type Editor = {
+  initialText?: string;
+  manual?: boolean;
+  draft?: Work;
+  source?: Work;
+  review?: boolean;
+};
 const modes = [
   ["soon", "两分钟后"],
   ["once", "指定时间"],
   ["overnight", "明早九点"],
 ] as const;
-type Props = {
+export type ComposeProps = {
   editor: Editor;
   api: DeskClient;
   hosted: boolean;
@@ -27,17 +33,17 @@ type Props = {
   close: (id?: string) => void;
 };
 export function Compose({
-  editor: { draft, source, review = false },
+  editor: { draft, source, initialText, review = false },
   api,
   hosted,
   authorize,
   close,
-}: Props) {
+}: ComposeProps) {
   const [plan, setPlan] = useState<Draft>(() => ({
     occurrence: draft?.occurrence ?? "work-" + crypto.randomUUID(),
     version: draft?.version ?? 0,
     sourceId: source?.occurrence ?? draft?.sourceId ?? null,
-    intent: draft?.intent ?? "",
+    intent: draft?.intent ?? initialText ?? "",
     intervalHours: draft?.intervalHours ?? 1,
     timing: draft?.timing ?? "soon",
     deadline: draft?.deadline ?? null,
@@ -175,7 +181,7 @@ export function Compose({
         <div className="job-source">
           <strong>
             <BookOpen size={16} />
-            {title(source.intent)} · 第 {source.version} 版
+            {title(source.outline?.goal || source.intent)} · 第 {source.version} 版
           </strong>
           <small>关联这份成果，原委托保持不变。</small>
         </div>

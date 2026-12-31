@@ -4,12 +4,51 @@ import { Conflict, type Plan } from "./briefing.ts";
 import { readReport } from "./delivery.ts";
 import { exclusive, snapshot, type Space, type Volume } from "./view.ts";
 
+export type Outline = {
+  goal: string;
+  kind: "note" | "night" | "research" | "external" | "unclear";
+  focus: string;
+  question: string;
+  replies: string[];
+};
+function decode(value: unknown): Outline | null {
+  if (value == null) return null;
+  if (typeof value !== "string") throw new Error("Invalid outline");
+  const data: unknown = JSON.parse(value);
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !("kind" in data) ||
+    !("goal" in data) ||
+    !("focus" in data) ||
+    !("question" in data) ||
+    !("replies" in data)
+  )
+    throw new Error("Missing plan fields");
+  const { kind, goal, focus, question, replies } = data;
+  if (
+    (kind !== "note" &&
+      kind !== "night" &&
+      kind !== "external" &&
+      kind !== "research" &&
+      kind !== "unclear") ||
+    typeof goal !== "string" ||
+    !goal.trim() ||
+    typeof focus !== "string" ||
+    typeof question !== "string" ||
+    !Array.isArray(replies) ||
+    !replies.every((x) => typeof x === "string")
+  )
+    throw new Error("Invalid plan");
+  return { goal, kind, focus, question, replies };
+}
 export type Draft = {
   occurrence: string;
   version: number;
   intent: string;
   intervalHours: 1 | 2;
-  timing: "soon" | "once" | "overnight";
+  outline?: Outline | null | undefined;
+  timing: "pending" | "soon" | "once" | "overnight";
   deadline: number | null;
   sourceId: string | null;
 };
@@ -31,7 +70,7 @@ function revisions(db: DatabaseSync, id?: string) {
       typeof version !== "number" ||
       typeof intent !== "string" ||
       (hours !== 1 && hours !== 2) ||
-      (timing !== "soon" && timing !== "once" && timing !== "overnight") ||
+      (timing !== "pending" && timing !== "soon" && timing !== "once" && timing !== "overnight") ||
       (deadline !== null && typeof deadline !== "number") ||
       (source !== null && typeof source !== "string") ||
       typeof saved !== "number"
@@ -45,6 +84,7 @@ function revisions(db: DatabaseSync, id?: string) {
       deadline,
       intervalHours: hours,
       sourceId: source,
+      outline: decode(row["outline"]),
       savedAt: saved,
       seen: seen === 1,
     };
@@ -70,7 +110,8 @@ export function overview(v: Volume, s: Space) {
         ...current,
         history: versions
           .slice(1)
-          .map(({ version, intent, timing, intervalHours, deadline, savedAt }) => ({
+          .map(({ version, intent, timing, intervalHours, deadline, savedAt, outline }) => ({
+            outline,
             version,
             intent,
             timing,
@@ -103,8 +144,11 @@ export async function editSpace(v: Volume, s: Space, edit: Edit, now: () => numb
     if (report) throw new Conflict();
     const old = revisions(db, occurrence)[0];
     const { intent, timing, intervalHours, deadline, sourceId, version } = edit;
+    const serialized = JSON.stringify(edit.outline ?? null);
+    if (old && Boolean(old.outline) !== Boolean(edit.outline)) throw new Conflict();
     if (
       old &&
+      JSON.stringify(old.outline ?? null) === serialized &&
       old.intent === intent &&
       old.timing === timing &&
       old.intervalHours === intervalHours &&
@@ -119,13 +163,25 @@ export async function editSpace(v: Volume, s: Space, edit: Edit, now: () => numb
       if (origin?.status !== "delivered" || !origin.accepted) throw new Conflict();
     }
     db.exec(
-      "CREATE TABLE IF NOT EXISTS omm_edits(occurrence TEXT, version INTEGER, intent TEXT NOT NULL, timing TEXT NOT NULL, hours INTEGER NOT NULL DEFAULT 1, deadline INTEGER, source TEXT, saved INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(occurrence,version)) STRICT",
+      "CREATE TABLE IF NOT EXISTS omm_edits(occurrence TEXT, version INTEGER, intent TEXT NOT NULL, timing TEXT NOT NULL, outline TEXT, hours INTEGER NOT NULL DEFAULT 1, deadline INTEGER, source TEXT, saved INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(occurrence,version)) STRICT",
     );
     if (!db.prepare("SELECT 1 FROM pragma_table_info('omm_edits') WHERE name='hours'").get())
       db.exec("ALTER TABLE omm_edits ADD COLUMN hours INTEGER NOT NULL DEFAULT 1");
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('omm_edits') WHERE name='outline'").get())
+      db.exec("ALTER TABLE omm_edits ADD COLUMN outline TEXT");
     db.prepare(
-      "INSERT INTO omm_edits(occurrence,version,intent,timing,hours,deadline,source,saved) VALUES(?,?,?,?,?,?,?,?)",
-    ).run(occurrence, version + 1, intent, timing, intervalHours, deadline, sourceId, now());
+      "INSERT INTO omm_edits(occurrence,version,intent,timing,hours,deadline,source,saved,outline) VALUES(?,?,?,?,?,?,?,?,?)",
+    ).run(
+      occurrence,
+      version + 1,
+      intent,
+      timing,
+      intervalHours,
+      deadline,
+      sourceId,
+      now(),
+      edit.outline ? serialized : null,
+    );
     return { occurrence, version: version + 1 };
   } finally {
     db.close();
@@ -139,12 +195,26 @@ export async function confirmPlan(
   version: number,
   grantId: string,
   now: () => number,
+  reviewed = false,
 ): Promise<Plan> {
   const draft = revisions(db, occurrence)[0];
   if (!draft || draft.version !== version) throw new Conflict();
+  const { outline } = draft;
+  if (draft.timing === "pending") throw new Conflict();
+  if (
+    outline &&
+    (!reviewed ||
+      outline.question ||
+      !(
+        (outline.kind === "note" && draft.timing !== "overnight") ||
+        (outline.kind === "night" && draft.timing === "overnight")
+      ))
+  )
+    throw new Conflict();
   const prior = await readReport(h, occurrence);
   const dueAt = prior?.dueAt ?? draft.deadline ?? now() + 120000;
-  const { intent, timing } = draft;
+  const { timing } = draft;
+  const intent = outline?.goal ?? draft.intent;
   return {
     occurrence,
     grantId,

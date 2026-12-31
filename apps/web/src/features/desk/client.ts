@@ -1,13 +1,37 @@
 import { z } from "zod";
 
 const id = z.string().regex(/^work-[0-9a-f-]{36}$/);
+const outline = z.strictObject({
+  goal: z.string().min(1).max(240),
+  kind: z.enum(["night", "note", "research", "external", "unclear"]),
+  focus: z.string(),
+  question: z.string(),
+  replies: z.array(z.string()),
+});
+const schedule = z.object({
+  timing: z.enum(["pending", "soon", "once", "overnight"]),
+  deadline: z.number().nullable(),
+  intervalHours: z.union([z.literal(1), z.literal(2)]).default(1),
+});
+const candidate = schedule.extend({ outline });
+const events = z.discriminatedUnion("event", [
+  z.object({ event: z.literal("start") }),
+  z.object({ event: z.literal("preview"), goal: z.string().max(240) }),
+  z.object({ event: z.literal("error"), code: z.enum(["busy", "expired", "unavailable"]) }),
+  z.object({
+    event: z.literal("complete"),
+    plan: candidate,
+    usage: z.object({ model: z.string(), input: z.number(), output: z.number() }),
+  }),
+]);
+export type Candidate = z.infer<typeof candidate>;
+export type Completion = Extract<z.infer<typeof events>, { event: "complete" }>;
 const revision = z.object({
   version: z.number(),
   savedAt: z.number(),
   intent: z.string(),
-  intervalHours: z.union([z.literal(1), z.literal(2)]).default(1),
-  timing: z.enum(["soon", "once", "overnight"]),
-  deadline: z.number().nullable(),
+  ...schedule.shape,
+  outline: outline.nullable().optional(),
 });
 const report = z.object({
   status: z.enum(["scheduled", "ready", "delivered", "missing", "cancelled"]),
@@ -36,7 +60,14 @@ const record = revision.extend({
 export type Work = z.infer<typeof record>;
 export type Draft = Pick<
   Work,
-  "occurrence" | "version" | "intent" | "timing" | "intervalHours" | "deadline" | "sourceId"
+  | "occurrence"
+  | "version"
+  | "intent"
+  | "timing"
+  | "intervalHours"
+  | "deadline"
+  | "sourceId"
+  | "outline"
 >;
 export type Control = "confirm" | "pause" | "resume" | "end";
 export class SessionExpired extends Error {}
@@ -45,7 +76,7 @@ export function message(e: unknown) {
 }
 class Rejected extends Error {}
 export function client(epoch: string, expired: () => void) {
-  async function request(path: string, body?: unknown, signal?: AbortSignal) {
+  async function exchange(path: string, body?: unknown, signal?: AbortSignal) {
     const response = await fetch("/api/v1/" + path, {
       method: body ? "POST" : "GET",
       redirect: "error",
@@ -74,10 +105,58 @@ export function client(epoch: string, expired: () => void) {
       if (response.status === 400) throw new Rejected("请核对内容和交付时间。");
       throw new Error("Request unavailable");
     }
+    return response;
+  }
+  async function request(path: string, body?: unknown, signal?: AbortSignal) {
+    const response = await exchange(path, body, signal);
     const raw: unknown = await response.json();
     return raw;
   }
   return {
+    async plan(
+      input: {
+        intent: string;
+        replies: string[];
+        sourceId: string | null;
+        previous?: Omit<Candidate, "outline"> &
+          Pick<Candidate["outline"], "goal" | "focus" | "kind">;
+      },
+      signal: AbortSignal,
+      preview: (s: string) => void,
+    ) {
+      const res = await exchange("plans", input, signal);
+      if (!res.body) throw new Error("Missing stream");
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let pending = "",
+        size = 0;
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          signal.throwIfAborted();
+          if (chunk.done) throw new Rejected("生成中断，原安排保留。请重新整理。");
+          size += chunk.value.length;
+          if (size > 65536) throw new Error("Unexpected stream size");
+          pending += chunk.value;
+          const lines = pending.split("\n");
+          pending = lines.pop() ?? "";
+          for (const line of lines) {
+            const event = events.parse(JSON.parse(line));
+            if (event.event === "error") {
+              if (event.code === "expired") expired();
+              throw new Rejected(
+                event.code === "busy"
+                  ? "本机模型正在处理另一份委托，请稍后再试。"
+                  : "未能整理出完整安排，原稿保留。请稍后再试。",
+              );
+            }
+            if (event.event === "preview") preview(event.goal);
+            if (event.event === "complete") return event;
+          }
+        }
+      } finally {
+        await reader.cancel();
+      }
+    },
     async list(signal: AbortSignal) {
       return z.object({ items: z.array(record) }).parse(await request("desk", undefined, signal))
         .items;
@@ -87,10 +166,10 @@ export function client(epoch: string, expired: () => void) {
         .object({ version: z.number() })
         .parse(await request("desk", { action: "save", ...draft })).version;
     },
-    async control(action: Control, occurrence: string, version?: number) {
+    async control(action: Control, occurrence: string, version?: number, reviewed?: true) {
       const result = z
         .object({ occurrence: id })
-        .parse(await request("briefings", { action, occurrence, version }));
+        .parse(await request("briefings", { action, occurrence, version, reviewed }));
       if (result.occurrence !== occurrence) throw new Error("Unexpected item");
     },
     async read(item: Work, signal: AbortSignal) {
@@ -134,7 +213,12 @@ export const live = (item: Work) =>
   item.report?.status === "scheduled" || item.report?.status === "ready";
 export function status(w: Work) {
   const r = w.report;
-  if (!r) return "草稿 · 待确认";
+  if (!r) {
+    if (w.outline?.question || w.timing === "pending") return "草稿 · 待补充";
+    if (w.outline?.kind === "external" || w.outline?.kind === "research")
+      return "草稿 · 待接入能力";
+    return "草稿 · 待确认";
+  }
   if (r.status === "cancelled") return r.reason === "revoked" ? "已结束 · 授权失效" : "已提前结束";
   if (r.status === "missing") return "到期未能备稿";
   if (r.status === "delivered") return (w.seen ? "已读" : "未读") + " · " + stamp(r.deliveredAt!);

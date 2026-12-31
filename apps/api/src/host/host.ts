@@ -210,6 +210,7 @@ export function spaceHost(
                 cmd.version,
                 grant.id,
                 digest(JSON.stringify([grant.id, cmd.occurrence, cmd.version])),
+                cmd.reviewed,
               );
             } else if (cmd.action === "schedule") {
               const plan = {

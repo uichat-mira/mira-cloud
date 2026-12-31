@@ -94,7 +94,7 @@ function List({
               {library ? <BookOpen /> : w.report ? <Activity /> : <Feather />}
             </span>
             <div>
-              <strong>{title(w.intent)}</strong>
+              <strong>{title(w.outline?.goal || w.intent)}</strong>
               <small>
                 {status(w)} · 第 {w.version} 版
               </small>
@@ -107,11 +107,13 @@ function List({
   );
 }
 export function Board({
+  intelligent,
   tab,
   items,
   name,
   compose,
 }: {
+  intelligent: boolean;
   tab: Tab;
   items: Work[];
   name: string;
@@ -148,11 +150,13 @@ export function Board({
             </div>
             {latest ? (
               <Link className="desk-prompt omm-clamp" to={target}>
-                {latest.intent}
+                {latest.outline?.goal || latest.intent}
               </Link>
             ) : (
               <button className="desk-prompt" onClick={create}>
-                写下想留给自己的话，选个时间，我来送达。
+                {intelligent
+                  ? "说说你想做的事，我来起草安排。"
+                  : "写下想留给自己的话，选个时间，我来送达。"}
               </button>
             )}
             <div className="desk-row">
@@ -161,7 +165,9 @@ export function Board({
                   ? "约定 " + stamp(latest.report.dueAt)
                   : latest
                     ? "第 " + latest.version + " 版 · 仅自己可见"
-                    : "可试两分钟后送达"}
+                    : intelligent
+                      ? "本机整理 · 确认后才执行"
+                      : "可试两分钟后送达"}
               </small>
               {latest?.report ? (
                 <Link to={target} className="desk-tool omm-link">
@@ -170,7 +176,7 @@ export function Board({
                 </Link>
               ) : (
                 <Button variant="primary" size="lg" onClick={review}>
-                  {latest ? "核对安排" : "交代新工作"}
+                  {latest ? (latest.outline ? "查看草案" : "核对安排") : "交代新工作"}
                   <ArrowRight size={16} />
                 </Button>
               )}

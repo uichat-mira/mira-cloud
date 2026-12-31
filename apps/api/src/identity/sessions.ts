@@ -209,6 +209,24 @@ export function sessions(
       reason,
     }));
   }
+  async function prepare(slot: string, epoch: string, sourceId: string | null) {
+    if (!host) throw new Changed();
+    const { owner, binding, t } = await authenticate(slot, epoch);
+    let excerpt: string | undefined;
+    if (sourceId) {
+      const source = await host.read(owner, sourceId);
+      if (!source?.accepted || source.status !== "delivered" || !source.body) throw new Changed();
+      excerpt = Array.from(source.body).slice(0, 300).join("");
+    }
+    return {
+      owner,
+      excerpt,
+      valid: async (completed = false) => {
+        if (completed) await api.verify(t);
+        await check(slot, binding);
+      },
+    };
+  }
   async function desk(slot: string, epoch: string, change?: Edit) {
     if (!host) throw new Changed();
     const { owner, binding } = await authenticate(slot, epoch);
@@ -246,5 +264,5 @@ export function sessions(
     await check(slot, binding);
     return result;
   }
-  return { begin, offline, finish, logout, stop, account, list, desk, report, submit };
+  return { begin, offline, finish, logout, stop, account, list, prepare, desk, report, submit };
 }

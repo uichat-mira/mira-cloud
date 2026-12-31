@@ -1,3 +1,4 @@
+import { Planner } from "./planner";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowRight, LockKeyhole, RefreshCw, Settings, UserRound } from "lucide-react";
@@ -104,7 +105,13 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
           compose={compose}
         />
       ) : (
-        <Board tab={tab} items={items} name={account.displayName ?? "朋友"} compose={compose} />
+        <Board
+          intelligent={Boolean(account.planner)}
+          tab={tab}
+          items={items}
+          name={account.displayName ?? "朋友"}
+          compose={compose}
+        />
       )}
       <div className="desk-label">
         <LockKeyhole size={14} />
@@ -114,15 +121,26 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
           {loading ? "读取中" : "刷新"}
         </button>
       </div>
-      {editor && (
-        <Compose
-          editor={editor}
-          api={api}
-          hosted={hosted}
-          close={close}
-          authorize={() => void run("offline", account.epoch)}
-        />
-      )}
+      {editor &&
+        (editor.draft?.outline || (!editor.draft && !editor.manual && account.planner) ? (
+          <Planner
+            editor={editor}
+            model={account.planner}
+            api={api}
+            hosted={hosted}
+            close={close}
+            authorize={() => void run("offline", account.epoch)}
+            manual={(initialText) => setEditor({ ...editor, manual: true, initialText })}
+          />
+        ) : (
+          <Compose
+            editor={editor}
+            api={api}
+            hosted={hosted}
+            close={close}
+            authorize={() => void run("offline", account.epoch)}
+          />
+        ))}
     </>
   );
 }

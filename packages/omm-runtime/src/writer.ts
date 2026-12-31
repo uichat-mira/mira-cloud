@@ -47,8 +47,14 @@ export async function openWriter(
     const commands = await agreements(h, task, now);
     return {
       ...commands,
-      async confirm(id: string, version: number, grantId: string, fingerprint: string) {
-        const plan = await confirmPlan(raw, h, id, version, grantId, now);
+      async confirm(
+        id: string,
+        version: number,
+        grantId: string,
+        fingerprint: string,
+        reviewed = false,
+      ) {
+        const plan = await confirmPlan(raw, h, id, version, grantId, now, reviewed);
         return commands.submit(plan, fingerprint);
       },
       read: (key: string) => readReport(h, key),

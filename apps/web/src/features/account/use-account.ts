@@ -6,6 +6,7 @@ const session = z.object({
   displayName: z.string().optional(),
   subject: z.string().min(1),
   expiresAt: z.iso.datetime(),
+  planner: z.string().optional(),
   isolatedHost: z.boolean().optional(),
   hosting: z.enum(["none", "active", "refreshing", "pending", "reconnect"]),
 });

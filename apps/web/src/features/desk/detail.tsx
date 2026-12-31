@@ -1,3 +1,4 @@
+import { limits } from "./terms";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft, BookOpen } from "lucide-react";
@@ -153,20 +154,33 @@ export function WorkDetail(props: Props) {
         <Artifact {...props} />
       ) : (
         <>
-          <h1>{title(item.intent)}</h1>
+          <h1>{title(item.outline?.goal || item.intent)}</h1>
           <p role="status">{status(item)}</p>
           <section className="job-terms">
             <h2>{r ? "确认的安排" : "待确认的安排"}</h2>
             <p className="job-manuscript">{item.intent}</p>
+            {item.outline && (
+              <>
+                {item.outline.replies.map((reply, i) => (
+                  <p key={i}>补充 · {reply}</p>
+                ))}
+                <h2>{item.outline.kind === "note" ? "留言正文" : "目标与范围"}</h2>
+                <p>{item.outline.goal}</p>
+                {item.outline.focus && <p>重点 · {item.outline.focus}</p>}
+                {item.outline.question && <p>待补充 · {item.outline.question}</p>}
+              </>
+            )}
             <p>
               {r ? stamp(r.dueAt) + " 交付" : timing(item)} · 第 {item.version} 版 · 仅自己可见
             </p>
             <p>
-              {night
-                ? "前一晚 22:00 至 08:00，" +
-                  rhythm(item.intervalHours) +
-                  "，08:55 备稿。仅检查运行时间，不采集外部资料。"
-                : "一次性送达原文，不执行文字中提到的其他操作。"}
+              {item.outline
+                ? limits({ ...item, outline: item.outline })
+                : night
+                  ? "前一晚 22:00 至 08:00，" +
+                    rhythm(item.intervalHours) +
+                    "，08:55 备稿。仅检查运行时间，不采集外部资料。"
+                  : "一次性送达原文，不执行文字中提到的其他操作。"}
             </p>
             {wake !== null && wake > Date.now() && night && (
               <p>
@@ -196,6 +210,12 @@ export function WorkDetail(props: Props) {
                     第 {v.version} 版 · {stamp(v.savedAt)} 保存 · {timing(v)}
                     <br />
                     {v.intent}
+                    {v.outline && (
+                      <>
+                        <br />
+                        {v.outline.goal} · {v.outline.focus}
+                      </>
+                    )}
                   </p>
                 ))}
               </details>

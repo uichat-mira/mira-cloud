@@ -155,6 +155,16 @@ const send: typeof fetch = async (url, init) => {
   return t ? Response.json(t) : new Response(null, { status: 400 });
 };
 const host = hosting(db, platform(cfg, send, clock), clock);
+const modelInputs: string[] = [];
+const model = {
+  name: "isolated",
+  async generate({ input, preview }: { input: string; preview: (s: string) => void }) {
+    modelInputs.push(input);
+    const text = JSON.stringify({ goal: "带钥匙", kind: "note", focus: "", question: "" });
+    preview(text);
+    return { text, inputTokens: 20, outputTokens: 12 };
+  },
+};
 let app: ReturnType<typeof createApp>;
 let runner: SpaceHost;
 let observe: ((stage: Stage) => Promise<void>) | undefined;
@@ -169,7 +179,15 @@ beforeAll(async () => {
   );
   await admin.pool.query("GRANT SELECT,INSERT,UPDATE ON omm_wakes,omm_charges TO " + role);
   await admin.pool.query("GRANT SELECT ON omm_host_inventory TO " + role);
-  const id = await identity(ctx.db, cfg, send, clock, { observe: (s) => observe?.(s) });
+  const id = await identity(
+    ctx.db,
+    cfg,
+    send,
+    clock,
+    { observe: (s) => observe?.(s) },
+    undefined,
+    model,
+  );
   runner = id.host!;
   app = createApp({ identity: id });
 });
@@ -839,4 +857,69 @@ it("persists drafts without hosting, freezes the accepted revision and isolates 
     actions: [{ action: "pause" }, { action: "resume" }],
   });
   expect((await b.call("reports/" + id)).status).toBe(404);
+}, 30000);
+
+it("keeps streamed suggestions inert, guards referenced sources and requires review of the current plan", async () => {
+  const a = browser(),
+    b = browser();
+  const input = { intent: "两分钟后提醒我带钥匙", replies: [], sourceId: null };
+  expect((await a.post(input, "plans")).status).toBe(401);
+  await a.login(alice);
+  await a.login(alice, true);
+  await b.login(bob);
+  expect((await a.post({ ...input, apiKey: "forbidden" }, "plans")).status).toBe(400);
+  const before = await (await a.call("desk")).json();
+  const response = await a.post(input, "plans");
+  expect(response.headers.get("content-type")).toContain("ndjson");
+  expect(
+    (await response.text())
+      .trim()
+      .split("\n")
+      .map((s) => JSON.parse(s) as unknown),
+  ).toMatchObject([
+    { event: "start" },
+    { event: "preview", goal: "带钥匙" },
+    {
+      event: "complete",
+      plan: { timing: "soon", outline: { goal: "带钥匙" } },
+      usage: { input: 20, output: 12 },
+    },
+  ]);
+  expect(await (await a.call("desk")).json()).toEqual(before);
+  const occurrence = "work-" + randomUUID();
+  const save = {
+    action: "save",
+    occurrence,
+    intent: input.intent,
+    version: 0,
+    intervalHours: 1,
+    timing: "soon",
+    deadline: null,
+    sourceId: null,
+  };
+  const outline = { goal: "带钥匙", kind: "note", focus: "", question: "", replies: [] };
+  const cmd = { action: "confirm", occurrence, version: 1, reviewed: true };
+  expect(
+    (await a.post({ ...save, outline: { ...outline, kind: "research" } }, "desk")).status,
+  ).toBe(200);
+  expect((await a.post(cmd)).status).toBe(409);
+  expect(
+    (await a.post({ ...save, version: 1, outline: { ...outline, question: "带什么？" } }, "desk"))
+      .status,
+  ).toBe(200);
+  expect((await a.post({ ...cmd, version: 2 })).status).toBe(409);
+  expect((await a.post({ ...save, version: 2, outline }, "desk")).status).toBe(200);
+  expect((await a.post({ action: "confirm", occurrence, version: 3 })).status).toBe(409);
+  expect((await a.post({ ...cmd, version: 2 })).status).toBe(409);
+  expect((await a.post({ ...cmd, version: 3 })).status).toBe(200);
+  const ref = { ...input, intent: "接着上个成果继续", sourceId: occurrence };
+  expect((await a.post(ref, "plans")).status).toBe(409);
+  now += 120000;
+  await runner.scanOnce();
+  expect((await b.post(ref, "plans")).status).toBe(409);
+  expect(modelInputs).toHaveLength(1);
+  const done = await a.post(ref, "plans");
+  expect(await done.text()).toContain('"complete"');
+  expect(modelInputs[1]).toContain("带钥匙");
+  expect(modelInputs.join("")).not.toMatch(/mta_v1|mtr_v1|refresh_token|work-|OMM_SEAL_KEY/);
 }, 30000);
