@@ -799,9 +799,13 @@ it("a new offline grant cannot revive a stopped terminal's pending delivery", as
 });
 
 it("persists drafts without hosting, freezes the accepted revision and isolates the desk", async () => {
+  // Log in at 20:00 Shanghai. The one-hour session must expire before the 22:00 check.
+  const start = (Math.floor(now / 86400000) + 1) * 86400000 + 14 * 3600000;
+  now = start - 2 * 3600000;
   const a = browser(),
     b = browser();
   await a.login(alice);
+  expect((await a.call("auth/login", "POST")).status).toBe(409);
   await b.login(bob);
   await a.call("auth/stop", "POST");
   const id = "work-" + randomUUID();
@@ -860,7 +864,6 @@ it("persists drafts without hosting, freezes the accepted revision and isolates 
   expect((await b.post(follow, "desk")).status).toBe(409);
   expect((await save(follow)).status).toBe(200);
   expect((await save({ ...follow, version: 1, intervalHours: 2 })).status).toBe(400);
-  const start = Math.ceil((now + 1 - 14 * 3600000) / 86400000) * 86400000 + 14 * 3600000;
   const deadline = start + 11 * 3600000;
   const night = { ...follow, version: 1, timing: "overnight", intervalHours: 2, deadline };
   expect(await (await save(night)).json()).toMatchObject({ version: 2 });
@@ -872,6 +875,7 @@ it("persists drafts without hosting, freezes the accepted revision and isolates 
     now = deadline - i * 3600000;
     await runner.scanOnce();
     if (i === 11) {
+      expect((await a.call("session")).status).toBe(401);
       await a.login(alice);
       await action("resume");
     }
