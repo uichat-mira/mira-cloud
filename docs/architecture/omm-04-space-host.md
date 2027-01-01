@@ -1,6 +1,6 @@
 # OMM 04 · Pi Durable 空间宿主与按需唤醒
 
-2026-12-31，单节点隔离实现，接续 [03 身份与私人空间](omm-03-identity.md)。宿主嵌在 Hono API 进程中。Pi Durable 1.12.0 持有委托、检查点、私稿和交付事实。PostgreSQL 保存空间归属、下一次唤醒、恢复标志和用量。静态演示页、现有 Cloud Pi 和生产部署均未切换。
+2026-12-31，单节点隔离实现，接续 [03 身份与私人空间](omm-03-identity.md)。宿主嵌在 Hono API 进程中。Pi Durable 1.12.0 持有委托、检查点、私稿和交付事实。PostgreSQL 保存空间归属、下一次唤醒、恢复标志和用量。本页保留 04 阶段的隔离配置与证据。后续生产部署见[私有宿主规程](../operations/omm-private-host.md)。
 
 ## 如何在隔离环境使用
 
@@ -62,4 +62,4 @@
 
 这些结果只证明本机隔离路径，两个样本不代表生产延迟分布。真实跨夜与 24 小时观察仍以各自的运行证据为准。
 
-T4 无托管环境，T5 未部署。正式账号仍受[异地备份和恢复门槛](../operations/tencent-production.md)约束。
+T4 无托管环境。04 隔离验证未执行 T5，后续版本见 [OMM 技术基线](omm-private-space-and-wake.md)。正式账号仍受[异地备份和恢复门槛](../operations/tencent-production.md)约束。

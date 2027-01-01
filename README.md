@@ -1,14 +1,15 @@
 # Mira Cloud
 
-> **Status: React/Hono/PostgreSQL foundation with a prod-only Tencent delivery path; authenticated Cloud work remains unverified.**
-> Design baseline: **product architecture v0.4** and **technology ADR-003** (2026-11-11).  
-> Principle: **One Account, Multiple Runtimes, Shared Work.**
+> **One Account, Multiple Runtimes, Shared Work.**
 
-Mira Cloud is the future independent, continuously available agent workspace, growing out of the existing [Cloud Pi](https://github.com/uichat-mira/cloud-pi) runtime. It is **not** a cloud copy of Mira Desktop, an extension of Cloud Auth's database, or a new replacement for established GitHub engineering records.
+**[Oh My Mira! (OMM)](docs/architecture/omm-private-space-and-wake.md)** is a personal cloud workspace. It runs confirmed work while the browser is closed and keeps each account's drafts, conversations and reports in its own space.
 
-## Engineering base (implemented)
+- **Released scope.** [OMM 08](docs/architecture/omm-08-conversation.md) introduced private text chat and editable delegation drafts. A user must review and confirm a draft before the host schedules work. [Release #138](https://github.com/uichat-mira/mira-cloud/pull/138) records the single-account private deployment and the limits of its production checks.
+- **Proposed scope.** [OMM 09](docs/architecture/omm-09-agent.md) describes how an immediate question could use authorized read-only tools, wait for a decision, recover and return verifiable sources. It includes the Hermes Agent comparison and pending acceptance criteria.
 
-This repository now has a reproducible **Node 24 / pnpm 10 / TypeScript strict** workspace scaffold. It contains a Hono API, responsive React Web shell and Drizzle/PostgreSQL persistence, plus a **prod-only Tencent deployment path**. [OMM 03](docs/architecture/omm-03-identity.md) adds an opt-in Cloud Auth integration and private space reads for isolated accounts. Hosted execution and production sign-in remain disabled.
+## Engineering base
+
+The **Node 24 / pnpm 10 / TypeScript strict** workspace contains a React Web app, Hono API, Drizzle/PostgreSQL persistence and the [Pi Durable space runtime](packages/omm-runtime/). The [product architecture](docs/architecture/v0.4.md) and [ADR-003](docs/decisions/ADR-003-hono-drizzle-postgres-deployment.md) define the system boundaries.
 
 Prerequisites: Node.js 24 and Corepack. pnpm is pinned by `packageManager` in `package.json`.
 
@@ -24,12 +25,10 @@ The workspace has real Web/API packages and a separate prod-only infrastructure 
 
 ## Current decisions
 
-- **Identity:** [Cloud Auth](https://github.com/uichat-mira/cloud-auth) remains the unique account, device, authorization and service-credential authority. The independent Mira Cloud Web product will be an OAuth client; its Web OAuth/BFF contract is still a design proposal. The current Cloud Pi operator console may remain inside Cloud Auth.
-- **Runtime:** existing Cloud Pi is the prototype for cloud-owned agent runs, scheduling, chat and delivery. Avoid inventing a second execution kernel.
-- **Clients:** browser, Mira Mobile (WebView), Mira Desktop (OAuth Cloud Client and separately a local-first Capability Host), and IM channels.
-- **Work:** temporary and scheduled tasks, run status, artifacts, memory, skills/MCP, GitHub collaboration, and explicit cross-runtime handoff.
-- **Permissions:** same-account sign-in is not tool authority. Desktop-owned runs and files stay local until explicitly shared.
-- **UI:** Web consumes the AGT-047 MiraDesign Foundation from pinned [Mira Desktop theme sources](https://github.com/uichat-mira/mira-desktop/blob/dev/desktop/src/shared/theme/colorThemes.ts). The Workbench contains Fixture views; the independent `/new` route now prototypes the [reviewed Intelligent UI delegation design](docs/product/delegation-intelligent-ui.md) using pinned json-render 0.22 and MiraDesign, but does not submit or persist real tasks. The prod-only infrastructure path is not proof of authenticated business workflows.
+- **Identity.** [Cloud Auth](https://github.com/uichat-mira/cloud-auth) owns identity, grants and service credentials. The [first-party cloud client](apps/api/src/identity/platform.ts) uses OAuth with PKCE. Interactive sessions and offline work have separate authorization. OMM consumes the account's authorized catalog.
+- **Runtime.** The [space host](apps/api/src/host/host.ts) schedules space wake-ups using the PostgreSQL index. Pi Durable owns task execution and checkpoints in one SQLite database per space. [Cloud Pi](https://github.com/uichat-mira/cloud-pi) retains its existing runs and scheduler.
+- **Work.** [Confirmed delegations](docs/architecture/omm-05-sources.md) may use one supported read-only operation on one service instance. [Model settings](docs/architecture/omm-07-models.md) control chat, drafting and briefing generation separately. Desktop tools, files and cross-runtime handoffs require their own permission.
+- **Web.** The [workbench contract](docs/product/workbench.md) separates the public entry, private workspace and offline demo. The [delegation prototype](docs/product/delegation-intelligent-ui.md) describes the intended experience. See the feature-specific documents for implemented paths.
 
 ## Open-source license
 
@@ -59,7 +58,7 @@ No other agent, review provider, server, environment or deployment automation is
 
 ## Technology stack initiative
 
-The [AGT-040 initial technology design work item](https://github.com/uichat-mira/mira-cloud/issues/4) is governed by **[ADR-003 · Hono + Drizzle + PostgreSQL + Docker Compose/Caddy](docs/decisions/ADR-003-hono-drizzle-postgres-deployment.md)** and the [initial technical design](docs/architecture/initial-technical-design.md). **ADR-002 is historical and superseded for Core/database/deployment choices.** Future Web remains React/Vite; existing Cloud Pi owns the Pi SDK runtime; Cloud Auth retains independent Fastify identity services. The [agent/contributor coding standard](docs/engineering/coding-standard.md) describes scoped implementation requirements. Architecture decisions and implementation evidence are distinct: Web/API/persistence and a prod-only infrastructure path exist, while authenticated Cloud work and cross-runtime integration still require independent proof.
+The [initial technical design](docs/architecture/initial-technical-design.md) records the [AGT-040](https://github.com/uichat-mira/mira-cloud/issues/4) proposal. [ADR-003](docs/decisions/ADR-003-hono-drizzle-postgres-deployment.md) supersedes ADR-002 for the backend, database and deployment. See the [coding standard](docs/engineering/coding-standard.md) for implementation requirements.
 
 ## Contents
 
@@ -79,7 +78,7 @@ The [AGT-040 initial technology design work item](https://github.com/uichat-mira
 
 ## What is explicitly **not** authorized by this repository
 
-- No authenticated Cloud work or Cloud Pi scheduler migration is implied by source or docs. The **prod-only Tencent delivery path exists**, but this document does not authorize a deployment; `Mira Gate` and ephemeral PostgreSQL T3 are not live T4/T5 evidence.
+- The published scope does not authorize additional accounts, Cloud Pi migration or deployment. `Mira Gate` and ephemeral PostgreSQL T3 cover the checks they run.
 - No GitHub Issues / engineering cards or automatic changes to existing projects merely because they are mentioned in a design.
 - No assumption that future API endpoints, OAuth scopes or cross-device capabilities already exist.
 
@@ -88,9 +87,10 @@ The [AGT-040 initial technology design work item](https://github.com/uichat-mira
 - [Organization instructions](https://github.com/uichat-mira/.github/blob/main/AGENTS.md)
 - [Mira Desktop Phase III product contract](https://github.com/uichat-mira/mira-desktop/issues/315)
 - [Cloud Pi product design](https://github.com/uichat-mira/cloud-pi/blob/dev/docs/product-design.md)
-- [Cloud Auth OAuth V0 contract](https://github.com/uichat-mira/cloud-auth/blob/dev/docs/oauth-authorization-v0.md)
+- [Cloud terminal identity and offline authorization](docs/architecture/omm-03-identity.md)
 
 Product/design contracts describe the agreed target behavior; technical validation plans remain unverified until evidenced. Actual repository code and deployed runtime remain authoritative for implementation state.
+
 ## Local Hono HTTP transport (AGT-043)
 
 The `apps/api` package implements a minimal Hono HTTP process; local runs and tests do not establish that a given production version is live or connected to an Agent backend. It uses Node 24, Hono, Zod and a bounded request-ID/error contract.
@@ -109,9 +109,9 @@ Cloud Auth and Cloud Pi integration are not implied by this local HTTP contract.
 
 ## Local React Web workspace (AGT-042)
 
-The `apps/web` package provides a responsive **React 19 / Vite / Tailwind CSS 4** static workbench. It does not connect to Cloud Auth, Cloud Pi or a database, and displays unavailable actions instead of fake runs.
+The `apps/web` package provides a **React 19 / Vite / Tailwind CSS 4** workbench. The [entry point](apps/web/src/main.tsx) selects the public shell or the private desk. The API enforces session and account checks independently of the page.
 
-Cloud and the offline prototype share navigation and visual components. Normal `dev` and `build` use the Cloud entry. Only `apps/web/dist/` is eligible for production packaging. No query string, deep link or stored draft enables the demo.
+Cloud and the offline prototype share navigation and visual components. Normal `dev` and `build` use the Cloud entry. Production packaging starts from `apps/web/dist/`. The [private Web entry](scripts/omm-web-entry.mjs) is built separately from those assets. No query string, deep link or stored draft enables the demo.
 
 To exercise the complete overnight prototype, use a separate local origin.
 
@@ -132,7 +132,7 @@ pnpm --filter @mira-cloud/web build
 pnpm check
 ```
 
-The only persisted Web preference is local appearance. No credentials, user data or Cloud session are saved by this UI shell. AGT-045 adds live infrastructure status checks without adding authentication or task execution.
+The public shell stores local appearance preferences. In the private desk, [server-side sessions](apps/api/src/identity/routes.ts) use a secure HttpOnly cookie. The API keeps model credentials and service tickets out of browser storage.
 
 ## PostgreSQL / Drizzle metadata foundation (AGT-044)
 
@@ -183,11 +183,4 @@ GitHub CI's required PostgreSQL Integration job now launches **actual Vite + com
 
 ## Tencent production delivery
 
-The chosen domain is **cloud.tomzlab.cn**. A production-only manual GitHub
-workflow clones the pinned prod commit on Tencent, builds React/Hono there, and deploys the current React/Hono/PostgreSQL infrastructure
-foundation using the previously verified Tencent SSH host key and Organization
-password secrets. See [the production runbook](docs/operations/tencent-production.md).
-
-This is not Cloud Auth Web OAuth, Cloud Pi integration, or an authenticated
-Task/Run product. A source merge does not mean a live public deployment;
-actual HTTPS and database health are verified separately.
+The production domain is **cloud.tomzlab.cn**. The manual [Tencent workflow](.github/workflows/tencent-prod-deploy.yml) deploys a specific promoted `prod` commit. See the [production runbook](docs/operations/tencent-production.md) for the base deployment and the [private host runbook](docs/operations/omm-private-host.md) for account admission, encrypted backup and recovery. Verify each release against its deployment record. Check authenticated journeys and external provider charges separately.
