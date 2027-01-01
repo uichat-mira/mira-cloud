@@ -1,4 +1,5 @@
 export * from "./view.ts";
+export { conversation, type ConversationEdit } from "./conversation.ts";
 export { Conflict, type Source, type Plan, type Permit } from "./briefing.ts";
 export { openWriter } from "./writer.ts";
 export { editSpace, overview, type Edit, type Outline } from "./work.ts";

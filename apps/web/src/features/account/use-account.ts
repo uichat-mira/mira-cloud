@@ -6,6 +6,8 @@ const session = z.object({
   displayName: z.string().optional(),
   subject: z.string().min(1),
   expiresAt: z.iso.datetime(),
+  chatModel: z.string().optional(),
+  chatProvider: z.string().optional(),
   planner: z.string().optional(),
   modelCenter: z.boolean().optional(),
   planProvider: z.string().optional(),

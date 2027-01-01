@@ -14,7 +14,12 @@ import { EditDialog, type EditorProps } from "./editors";
 const sceneOptions = roleIds.map((value) => ({ value, label: roleNames[value] }));
 const bindingId = (binding: Binding | null) =>
   binding ? JSON.stringify([binding.providerId, binding.modelId]) : "";
-const purposes = {
+export const purposes = {
+  chat: {
+    title: "私人对话",
+    flag: "allowChat",
+    scope: "处理本次消息和最近最多六轮对话。修改模型设置后，历史消息不再自动发送。",
+  },
   plan: {
     title: "委托起草",
     flag: "allowPlanning",
@@ -26,12 +31,13 @@ const purposes = {
     scope: "按已确认的委托，在后台处理关注重点、标题和必要摘要，可能包含邮件主题或设备状态。",
   },
 } as const;
-export const scenes = ["plan", "brief"] as const;
+export const scenes = ["chat", "plan", "brief"] as const;
 export function SceneEditor(props: EditorProps) {
   const { current, save } = props;
   const [policy, update] = useState<Policy>(() => ({
     roles: current.roles,
     routes: current.routes,
+    allowChat: current.allowChat,
     allowPlanning: current.allowPlanning,
     allowBriefing: current.allowBriefing,
   }));

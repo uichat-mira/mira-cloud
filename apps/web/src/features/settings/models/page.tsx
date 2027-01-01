@@ -6,7 +6,7 @@ import { MonthlyUsage } from "../../account/account";
 import { bindingOf, changeProvider, reconcileProviders, roleNames, target } from "./contract";
 import { BudgetEditor, EditDialog, ModelEditor, ProviderEditor, type EditorProps } from "./editors";
 import { ProviderList, type ProviderDialog } from "./provider-list";
-import { SceneEditor, scenes } from "./scenes";
+import { SceneEditor, scenes, purposes } from "./scenes";
 import { useModels } from "./use-models";
 import "./models.css";
 
@@ -167,11 +167,11 @@ export default function ModelSettings({ epoch, expired }: { epoch: string; expir
               </Button>
             </div>
             {scenes.map((s) => {
-              const allow = s === "plan" ? current.allowPlanning : current.allowBriefing;
+              const allow = current[purposes[s].flag];
               return (
                 <div key={s} className="flex flex-wrap justify-between gap-2 text-sm">
                   <span>
-                    {s === "plan" ? "委托起草" : "晨报撰写"} · {roleNames[current.routes[s]]}
+                    {purposes[s].title} · {roleNames[current.routes[s]]}
                   </span>
                   <span className="break-all text-text-secondary">
                     {allow ? target(current.providers, bindingOf(current, s)) : "未启用"}

@@ -64,8 +64,9 @@ const accounts = [
   randomUUID(),
   randomUUID(),
   randomUUID(),
+  randomUUID(),
 ] as const;
-const [alice, bob, carol, dave, ellen, author, neighbor] = accounts;
+const [alice, bob, carol, dave, ellen, author, neighbor, speaker] = accounts;
 const active = new Map<string, Tokens>();
 const codes = new Map<string, Tokens>();
 const refreshed = new Set<string>();
@@ -1227,6 +1228,110 @@ it("scopes encrypted model connections, meters probes once and fences a changed 
     await bundle.host?.close();
   }
 });
+
+it("keeps chat private, charges each turn once and fences late replies without starting work", async () => {
+  const sent: string[] = [];
+  function barrier() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((done) => {
+      resolve = done;
+    });
+    return { promise, resolve };
+  }
+  const arrived = barrier();
+  const resume = barrier();
+  const upstream = await modelFixture(async (body) => {
+    sent.push(body);
+    if (body.includes("慢请求")) {
+      arrived.resolve();
+      await resume.promise;
+    }
+    if (body.includes("错误结构")) return '{"answer":"错","intent":"","action":"confirm"}';
+    return JSON.stringify({ answer: "可以先看两条重点。", intent: "明早九点看开源消息" });
+  });
+  const bundle = await identity(ctx.db, cfg, send, clock, {}, undefined, undefined, [
+    upstream.baseUrl,
+  ]);
+  try {
+    const client = createApp({ identity: bundle });
+    const a = browser(client),
+      b = browser(client);
+    const path = "models/chat";
+    expect((await b.call(path)).status).toBe(401);
+    await a.login(speaker);
+    await b.login(neighbor);
+    const id = randomUUID();
+    const model = { id: upstream.model, context: 4096, output: 512, inputPrice: 1, outputPrice: 2 };
+    const provider = { id, name: "本机", baseUrl: upstream.baseUrl, models: [model] };
+    const policy = {
+      revision: 0,
+      roles: { default: { providerId: id, modelId: model.id }, light: null, deep: null },
+      routes: { plan: "default", brief: "default" },
+      tokenLimit: 30000,
+      moneyLimit: 200000,
+      allowPlanning: true,
+      allowBriefing: false,
+    };
+    const profile = await a.post(
+      { ...policy, providers: [{ ...provider, apiKey: upstream.apiKey }] },
+      "models",
+    );
+    expect(await profile.json()).toMatchObject({ allowChat: false, routes: { chat: "default" } });
+    const initial = {
+      action: "send",
+      requestId: randomUUID(),
+      version: 0,
+      revision: 1,
+      message: "明早关注开源消息",
+    };
+    expect((await a.post(initial, path)).status).toBe(409);
+    const enable = { ...policy, revision: 1, providers: [provider], allowChat: true };
+    expect((await a.post(enable, "models")).status).toBe(200);
+    const cmd = { ...initial, revision: 2 };
+    expect((await b.post(cmd, path)).status).toBe(409);
+    expect((await a.post({ ...cmd, history: ["forged"] }, path)).status).toBe(400);
+    expect(sent).toHaveLength(0);
+    const first = await a.post(cmd, path);
+    expect(await first.json()).toMatchObject({
+      version: 1,
+      turns: [{ question: cmd.message, input: 25, output: 6, contextTurns: 0 }],
+    });
+    expect((await a.post(cmd, path)).status).toBe(409);
+    expect((await a.post({ ...cmd, version: 1 }, path)).status).toBe(409);
+    expect(sent).toHaveLength(1);
+    expect(await (await b.call(path)).json()).toEqual({ version: 0, turns: [] });
+    const next = (version: number, message: string, revision = 2) =>
+      a.post({ ...cmd, version, revision, requestId: randomUUID(), message }, path);
+    expect((await next(1, "改成九点")).status).toBe(200);
+    expect(sent[1]).toContain(cmd.message);
+    expect(sent[1]).toContain("可以先看两条重点");
+    expect(sent.join("")).not.toContain(upstream.apiKey);
+    expect(await (await a.call("desk")).json()).toEqual({ items: [] });
+    expect((await a.post({ ...enable, revision: 2 }, "models")).status).toBe(200);
+    expect((await next(2, "新的话题", 3)).status).toBe(200);
+    expect(sent[2]).not.toContain(cmd.message);
+    expect((await next(3, "错误结构", 3)).status).toBe(503);
+    const late = next(3, "慢请求", 3);
+    await arrived.promise;
+    expect((await next(3, "同时请求", 3)).status).toBe(503);
+    expect((await a.post({ action: "clear", version: 3 }, path)).status).toBe(200);
+    resume.resolve();
+    expect((await late).status).toBe(409);
+    expect(await (await a.call(path)).json()).toEqual({ version: 4, turns: [] });
+    expect(await (await a.call("usage")).json()).toMatchObject({
+      calls: 5,
+      held: 0,
+      used: 155,
+      spent: 185,
+    });
+    expect(await (await b.call("usage")).json()).toMatchObject({ calls: 0 });
+    expect(sent).toHaveLength(5);
+  } finally {
+    resume.resolve();
+    upstream.close();
+    await bundle.host?.close();
+  }
+}, 15000);
 
 it("applies private admission before provisioning, reading, rebuilding and waking", async () => {
   const admission = new Set([owner(alice)]);

@@ -145,6 +145,7 @@ export function routes(provider: Identity) {
         "/api/v1/models",
         "/api/v1/models/discover",
         "/api/v1/models/probe",
+        "/api/v1/models/chat",
       ].includes(c.req.path);
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
@@ -206,7 +207,8 @@ export function routes(provider: Identity) {
     await api.stop(c.get("slot"), c.get("epoch"));
     return c.body(null, 204);
   });
-  if (provider.center) app.route("/models", modelRoutes(provider.center, api));
+  if (provider.center && provider.host)
+    app.route("/models", modelRoutes(provider.center, api, provider.host));
   app.get("/session", async (c) => {
     const account = await api.account(c.get("slot"), provider.center?.describe);
     return c.json({

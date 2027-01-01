@@ -1,4 +1,5 @@
 import { Planner } from "./planner";
+import { ChatDialog } from "./chat";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
@@ -31,6 +32,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
   const [items, setItems] = useState<Work[]>();
   const [failure, setFailure] = useState("");
   const [editor, setEditor] = useState<Editor>();
+  const [chatting, chat] = useState(false);
   const [loading, setLoading] = useState(false);
   const current = useRef<AbortController | null>(null);
   const revision = account.modelCenter ? account.modelRevision : undefined;
@@ -120,6 +122,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
       ) : (
         <Board
           intelligent={Boolean(account.planner)}
+          chat={account.modelCenter ? () => chat(true) : undefined}
           tab={tab}
           items={items}
           name={account.displayName ?? "朋友"}
@@ -134,6 +137,17 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
           {loading ? "读取中" : "刷新"}
         </button>
       </div>
+      {chatting && (
+        <ChatDialog
+          account={account}
+          api={api}
+          close={() => chat(false)}
+          draft={(initialText) => {
+            chat(false);
+            compose({ initialText });
+          }}
+        />
+      )}
       {editor &&
         (editor.draft?.outline || (!editor.draft && !editor.manual && account.planner) ? (
           <Planner
@@ -214,7 +228,7 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
                 <span className="grow">
                   <strong className="block font-semibold">模型与推理</strong>
                   <span className="text-xs text-text-secondary">
-                    服务商、委托起草、晨报撰写与每月预算
+                    服务商、私人对话、委托起草、晨报撰写与每月预算
                   </span>
                 </span>
                 <ChevronRight className="text-icon-secondary" size={17} />

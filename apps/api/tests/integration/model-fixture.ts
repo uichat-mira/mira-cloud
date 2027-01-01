@@ -3,13 +3,13 @@ import { createServer } from "node:http";
 import { random } from "../../src/identity/platform.js";
 
 // Exercise the real HTTP transport and Pi adapter without an external account.
-export async function modelFixture() {
+export async function modelFixture(reply?: (body: string) => Promise<string>) {
   const apiKey = random();
   const requests: string[] = [];
   const model = "sample";
-  const server = createServer((req, res) => {
+  const server = createServer(async (req, res) => {
     requests.push(req.url ?? "");
-    req.resume();
+
     if (req.headers.authorization !== "Bearer " + apiKey || req.headers.cookie)
       return res.writeHead(401).end();
     if (req.method === "GET" && req.url === "/v1/models")
@@ -18,7 +18,9 @@ export async function modelFixture() {
         .end(JSON.stringify({ data: [{ id: model, context_window: 4096 }] }));
     if (req.method !== "POST" || req.url !== "/v1/chat/completions")
       return res.writeHead(404).end();
-    const delta = { content: '{"ok":true}' };
+    let body = "";
+    for await (const chunk of req) body += String(chunk);
+    const delta = { content: reply ? await reply(body) : '{"ok":true}' };
     const usage = { prompt_tokens: 25, completion_tokens: 6, total_tokens: 31 };
     res.writeHead(200, { "content-type": "text/event-stream" });
     for (const chunk of [

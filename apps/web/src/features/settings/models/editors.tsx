@@ -272,7 +272,7 @@ export function BudgetEditor(props: EditorProps) {
         onChange={setMoney}
       />
       <p className="text-xs leading-5 text-text-secondary">
-        按上海自然月计。起草、撰写和连接测试共享预算，按当前模型单价估算。任一额度不足即停止新调用。
+        按上海自然月计。对话、起草、撰写和连接测试共享预算，按当前模型单价估算。任一额度不足即停止新调用。
       </p>
     </EditDialog>
   );
