@@ -1,6 +1,7 @@
 # Mira Cloud — 初始技术设计 v0.1
 
-**设计状态：Design baseline；AGT-041–044 已逐步建立本地 Web/API/DB 工程代码，但没有运行时部署。** 日期 2026-11-11。
+**2026-11-11 初始设计**　下文保留当时的候选架构。实际身份接入、空间存储、运行归属和已发布范围见 [OMM 技术基线](omm-private-space-and-wake.md)。
+
 权威参照：[产品架构 v0.4](v0.4.md)、[ADR-003](../decisions/ADR-003-hono-drizzle-postgres-deployment.md)、[AGT-040](https://github.com/uichat-mira/mira-cloud/issues/4)。
 
 ## 1. 目标、MVP 与边界
@@ -32,7 +33,7 @@ Browser / Mobile WebView -- HTTPS --> Caddy
 Desktop native Cloud Client --> protected API / existing local Backend
 ~~~
 
-初期 BFF/Core 为一个 Node 进程的模块化单体；Cloud Pi 在另一个进程继续运行。其 loopback 管理 API **不得直接对公网开放**。Cloud Auth 独立提供原生会话和应用 OAuth。[OMM 03](omm-03-identity.md) 在隔离环境对接第一方云端终端合同，正式登记和恢复验收仍待完成。
+初期设计将 BFF/Core 置于同一个 Node 进程。Cloud Pi 的既有工作由独立进程负责，其 loopback 管理 API **不得直接对公网开放**。OMM 通过 [Cloud Auth 第一方云端终端](omm-03-identity.md)接入账号体系，生产准入与恢复见[私有宿主规程](../operations/omm-private-host.md)。
 
 建议未来内部模块：identity-adapter、tasks、run-observer、schedule-adapter、artifacts、memory、handoffs、github、capabilities、audit。HTTP Handler 做认证/参数校验/调度调用，service 承担领域语义，repository 负责 Drizzle 查询；不能把长时 Pi Run 放在 HTTP Request 生命周期内等待。
 
@@ -66,7 +67,7 @@ Cloud Auth 的 account ID 只作外部身份引用；数据隔离必须在查询
 
 Cloud Pi 当前的文件型 Scheduler/Run/Delivery 是单进程写入事实。新 Core 对其只能按受控 Owner API 观察或授权调用；迁移需冻结旧写入、校验映射、回滚锚点，绝不能长期同步双主状态。
 
-## 5. 工程目录设计（应用源码仍待授权）
+## 5. 初始工程目录设计
 
 ~~~text
 apps/
@@ -81,7 +82,7 @@ packages/
   design-tokens/          # generated from pinned Mira Desktop source
 ~~~
 
-根工作区已具备 Node 24、pinned pnpm、TypeScript strict、格式/静态检查和 Vitest T1 工具底座，且已初始化本地 React Web、Hono API 及 PostgreSQL/Drizzle。[身份接入与私人空间](omm-03-identity.md) 已有隔离验证，后台执行仍待接入。应用依赖版本由未来 implementation PR 按锁文件精确锁定并验证；本文档不创造业务实现。
+实际工作区已有 React Web、Hono API 和 PostgreSQL/Drizzle。[空间宿主](omm-04-space-host.md)负责打开与卸载空间，委托和交付事实由 [Pi Durable 运行包](../../packages/omm-runtime/)保存在各自空间内。
 
 ## 6. 实时、Skills、MCP、记忆和成本
 

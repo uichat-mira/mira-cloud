@@ -1,14 +1,28 @@
-# Oh My Mira! 首版技术基线
+# Oh My Mira! 技术基线与按需唤醒
 
-2026-12-31 更新，范围为 OMM 原型和单机隔离验证。沿用 [Mira Cloud 系统边界](v0.4.md) 与 [ADR-003](../decisions/ADR-003-hono-drizzle-postgres-deployment.md)。不改变现有 Cloud Pi 的任务归属、数据库或部署。
+**版本边界 · 2027-01-01**　私人工作台已发布到 08。[09 即时只读工作](omm-09-agent.md)是下一阶段设计。03 至 05 各文的本机配置与验收记录只适用于对应阶段。
+
+| 范围 | 实现与使用边界 |
+| --- | --- |
+| [03 身份](omm-03-identity.md) · [04 宿主](omm-04-space-host.md) | 第一方云端终端自动继承 Mira ID 已授予的服务权限。交互登录和离线托管分别确认。共享宿主按需打开每个空间的独立 SQLite |
+| [05 起草](omm-05-planning.md) · [读取](omm-05-sources.md) · [交付](omm-05-briefing.md) | 用户确认草案后才登记。采集委托绑定一个实例的一项只读操作。按实际覆盖交付清单，选择晨报后才生成正文 |
+| [06 私有宿主](../operations/omm-private-host.md) · [恢复](../operations/omm-recovery.md) | 生产按准入范围运行，保留加密异地备份。隔离配置不可用于生产。恢复后重新核验身份、授权和已执行操作 |
+| [07 模型与推理](omm-07-models.md) | 按空间配置 OpenAI 兼容连接、场景、权限与限额。模型回报、按价估算和服务商扣费分别核对 |
+| [08 私人对话](omm-08-conversation.md) | 单次文本推理，可转为可编辑委托。对话本身不调服务工具，转入起草器不等于开始托管 |
+
+[08 发布记录](https://github.com/uichat-mira/mira-cloud/pull/138)确认腾讯单账号私有环境于 2027-01-01 21:03（北京时间）启用 [`49f539e`](https://github.com/uichat-mira/mira-cloud/commit/49f539eeca3aa9624ea6677d458c4a4e3e8baa90)。HTTPS、健康与就绪、匿名访问保护通过，异地接收端核对了备份密文摘要。[关页后两分钟交付](https://github.com/uichat-mira/mira-cloud/pull/137)使用隔离账号。该次发布未复验正式账号对话、账单实扣、真实跨夜和灾备还原。生产等效负载与 24 小时资源趋势另验。
+
+## 首版空间设计
+
+保留 2026-12-31 的原型和单机隔离验证记录。沿用 [Mira Cloud 系统边界](v0.4.md) 与 [ADR-003](../decisions/ADR-003-hono-drizzle-postgres-deployment.md)。原有 Cloud Pi 的任务归属、数据库与部署独立。
 
 **每个私人空间独立存储。只有到期或收到已授权请求时，宿主才打开相应空间。Pi Durable 决定有哪些工作、何时继续、交付了什么。** 用户可以关掉手机。要在关页后准时执行，服务端仍需一个常驻的轻量唤醒服务或等效的可靠闹钟。
 
-## 一份晨报如何走完
+## 首版晨报如何交付
 
 默认以 Asia/Shanghai 解释用户确认的日期和时间，持久化绝对时间用 Unix 毫秒。提交时固定时区、截止时刻、约定版本、材料范围和权限。客户端的演示时钟不能决定真实到期时间。
 
-| 上海时间 | 首版约定 | 当前证据 |
+| 上海时间 | 首版约定 | 首版隔离验证记录 |
 | --- | --- | --- |
 | 今晚 21:50 | 确认后按空间、委托、已确认版本和交付期次登记，重试返回同一任务 | 隔离账号页通过 Hono 登记，Pi 事务写入任务和文档 |
 | 22:00 至次日 08:00 | 默认每小时一次，共 11 个检查时点。记录实际来源、缺口和未执行原因。暂停后跳过的时点不补造结果 | 宿主按 Pi 的时点自动唤醒，演练记录实际覆盖，未接外部来源 |
@@ -19,11 +33,11 @@
 
 ## 身份、存储与执行权
 
-[OMM 03 身份与私人空间](omm-03-identity.md)记录当前实现、隔离验证和放行条件。[OMM 04 空间宿主](omm-04-space-host.md)记录单节点唤醒、恢复、演练及待验收项目。
+实际写入路径由 [Hono 空间宿主](../../apps/api/src/host/host.ts)领取[空间租约](../../apps/api/src/host/queue.ts)，再用 [openWriter](../../packages/omm-runtime/src/writer.ts) 打开原库。
 
 | 边界 | 权威与约束 |
 | --- | --- |
-| Web / WebView | React 19 和 Vite 展示约定、批注、过程与成果。当前草稿在同一标签页的 sessionStorage，不能承担账号隔离或跨设备恢复 |
+| Web / WebView | React 19 和 Vite 展示约定、批注、过程与成果。独立演示仅在标签页保存草稿。私人工作台在核对或保存时将版本写入用户空间 |
 | Cloud Auth 与 Core | Cloud Auth 负责身份与授权。Node 24 + Hono 的服务端验证身份、成员关系和操作权限，再解析内部空间键。Drizzle + PostgreSQL 持有空间归属、授权引用和宿主唤醒索引 |
 | 空间宿主 | 首版每个空间固定在一个有本地持久卷的节点。按空间串行打开，只给可信宿主访问私有目录。每个空间一份 SQLite、一个活跃 Harness、一个写入者 |
 | Pi Durable 1.12.0 | 在该空间内持有任务、休眠点、检查点、事务文档和私人回执。Core 仅引用或投影，禁止第二个调度器、运行记录写入者或审批循环 |
@@ -43,8 +57,8 @@
 
 每期一个 Pi 任务，依次休眠到检查、备稿、交付时点。服务整体停机时不能保证准点，恢复后展示实际时间与缺口，不伪造历史检查。
 
-## 验收边界
+## 首版隔离验证边界
 
-- **已验证的独立模块**见 [空间宿主](../../packages/omm-runtime/src/space.ts)、[交付事务](../../packages/omm-runtime/src/delivery.ts) 和 [回归测试](../../packages/omm-runtime/tests/delivery.test.ts)。运行 `pnpm --filter @mira-cloud/omm-runtime check`。覆盖同名期次跨空间隔离、写锁、重复提交、关闭重开、取消、缺稿、真实计时器和宿主接管计时。错峰测试以临时目录、内存闹钟和可控时钟模拟宿主。
+- **已验证的独立模块**见 [独立空间模块](../../packages/omm-runtime/src/space.ts)、[交付事务](../../packages/omm-runtime/src/delivery.ts) 和 [回归测试](../../packages/omm-runtime/tests/delivery.test.ts)。运行 `pnpm --filter @mira-cloud/omm-runtime check`。覆盖同名期次跨空间隔离、写锁、重复提交、关闭重开、取消、缺稿、真实计时器和宿主接管计时。错峰测试以临时目录、内存闹钟和可控时钟模拟宿主。
 - **已验证的页面范围**见 [工作台](../product/workbench.md) 和 [正文回归](../../apps/web/tests/delegation-lists.test.tsx)。运行 `pnpm check`。静态构建为已知路由生成共享资源的目录首页。部署端需要支持目录首页或 SPA 回退。
 - **隔离联调与待验收项**见 [04 证据与放行边界](omm-04-space-host.md)。真实来源采集、模型生成质量和通知另验。

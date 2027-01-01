@@ -1,22 +1,28 @@
 # Mira Cloud Workspace — 个人持续工作空间产品合同
 
-**Status:** 2027-01-01 · 工作空间与委托体验合同。隔离账号可以在本机使用私人工作台。公开构建保持原入口，隔离服务可使用本机模型起草委托或撰写私人晨报。
+**2027-01-01 · 工作台体验边界**　[08 私人对话](../architecture/omm-08-conversation.md)可转为委托，确认后才执行。[09 自主查证与操作审批](../architecture/omm-09-agent.md)仍是设计提案。
 
 **Decision:** 方向 A — Personal Continuous Workspace（2026-11-12）  
 **Work item:** [AGT-051](https://github.com/uichat-mira/mira-cloud/issues/70)  
 **Authority:** 本文件是 Workspace 用户体验合同的单一入口；「交代工作」的已确认详细设计以 [Intelligent UI PRD](./delegation-intelligent-ui.md) 为准，技术缺口见 [验证清单](./delegation-technical-validation.md)。[架构 v0.4](../architecture/v0.4.md) 约束数据/运行时所有权，[DESIGN.md](../../DESIGN.md) 与 [MiraDesign](../design/component-library.md) 约束视觉和组件消费。任何矛盾应明确提出，不能以本文重写真实运行时或安全权限。
 
-## 当前体验与演示边界（2026-12-31）
+## 私人工作台、公开入口与独立演示
 
-默认构建通过 `apps/web/src/main.tsx` 加载 Cloud 工作台。导航、品牌和外观组件与演示共用，委托与成果显示服务未接入，只有主动打开 `/diagnostics` 才检查既有基础服务。URL 参数、旧草稿和原型深链都不能开启演示。
+默认构建由 [Web 入口](../../apps/web/src/main.tsx)读取工作台模式。未指定模式时展示公开工作台，只有主动打开 `/diagnostics` 才检查基础服务。URL 参数、旧草稿和原型深链都不能开启演示。
 
-本机隔离服务在 HTML 根节点标记 `data-workspace="private"`，按需加载[私人工作台](../../apps/web/src/features/desk/private-desk.tsx)。页面复用 DeskFrame、海岸插画、MiraDesign 和定版委托样式，数据只来自当前会话的私人空间。服务端仍需验证身份、会话版本和隔离宿主配置。更改浏览器地址或 DOM 不会取得额外权限。
+本机隔离入口使用 `data-workspace="private"`，生产[私有入口](../../scripts/omm-web-entry.mjs)使用 `data-workspace="cloud"`。两者按需加载[私人工作台](../../apps/web/src/features/desk/private-desk.tsx)。服务端独立验证准入、身份、会话和空间归属。改变 DOM 或地址不会取得权限。
+
+已开通的用户可在[模型与推理](../architecture/omm-07-models.md)给「私人对话」分配模型并确认发送范围。在「和 Mira 聊聊」中讨论后，点「转为委托」只会预填草稿。对话没有服务工具。核对来源、时间和交付方式后，用户确认当前版本才登记任务。
+
+### 本机隔离体验
 
 1. 用隔离 Mira ID 登录，选择「交代新工作」。启用[本机模型](../architecture/omm-05-planning.md)后可用原话起草、追问和修订。可交代本人留言和夜间运行检查。配置[只读采集](../architecture/omm-05-sources.md)后可选择一个已授权服务，选择两分钟试收或明早九点交付。默认交付清单，主动选「生成晨报」后才会在交付前调用本机模型。外部操作仅可保存方案。手动定时仍可选择确认后两分钟、指定上海时间或明早九点。
 2. 手动定时的有效草稿自动保存。智能草案在选择保存或核对后写入私人空间，流式预览不会覆盖原稿。核对时可返回修改，历史版本保留。首次确认离线托管后回到工作台，需对已保存的版本再次明确交代。关页不启动草稿。
 3. 在 `/tasks` 回看约定、执行记录和下一步。夜间检查可以暂停和恢复。结束须二次确认。关掉浏览器后由宿主独立推进，机器需保持运行。
 4. 在 `/artifacts` 打开已交付正文后记录已读。可回看原委托，或带着原成果引用另起草稿。后续委托需重新核对，不修改原件。
 5. 在 `/account` 查看服务目录、离线托管、[本月用量与预留额度](../architecture/omm-05-briefing.md)或退出当前设备。换号后不复用此前的私人视图。隔离版与独立演示不共享数据。
+
+### 独立演示
 
 独立演示通过 `apps/web/src/demo.tsx` 启动。演示工作台由 `apps/web/src/pages/workspace.tsx` 分流至 `features/work/night/desk.tsx`，保留「工作台、委托、成果」三个入口。待处理优先出现在工作台，点击后到来源工作处理。原有列表、详情、情境演示和逐段审阅仍由 `features/work/workspace-view.tsx` 等模块承接。
 
@@ -26,7 +32,7 @@
 
 > 演示使用虚构资料、浏览器会话记录和手动推进的时间。提交决定、生成成果与收到晨报只代表本地演示状态。关闭页面后真实唤醒、跨设备恢复、账号隔离、模型调用、调度、外发、通知、计费及 Desktop 交接均不在本次原型验收范围。下文的权威回执和运行时要求仍是产品目标。
 
-私人空间隔离、按需唤醒、到期交付与实测范围见 [OMM 首版技术基线](../architecture/omm-private-space-and-wake.md)。
+私人空间隔离、按需唤醒、到期交付与实测范围见 [OMM 技术基线](../architecture/omm-private-space-and-wake.md)。
 
 ## 1. 产品承诺及首要取舍
 
