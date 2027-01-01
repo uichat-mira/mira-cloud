@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import PrivateDesk from "../src/features/desk/private-desk";
@@ -30,19 +30,21 @@ function open(reply: Response, path = "/", workspace: "private" | "cloud" = "clo
   return request;
 }
 
-it("identifies the isolated cloud audience before login", async () => {
+it("identifies the limited cloud rollout before login", async () => {
   const req = open(new Response(null, { status: 401 }));
-  await screen.findByText("云端隔离空间 · 仅限隔离账号");
+  await screen.findByText("私人空间 · 仅限已开通的 Mira ID");
   expect(screen.getByText("使用 Mira ID 登录")).toBeInTheDocument();
   expect(req).toHaveBeenCalledTimes(1);
 });
 
 it("opens the authenticated private host using the session epoch", async () => {
   const req = open(Response.json({ ...session, privateHost: true }));
-  await screen.findByText(/云端隔离空间 · 上海时间/);
-  expect(req).toHaveBeenCalledWith(
-    "/api/v1/desk",
-    expect.objectContaining({ headers: expect.objectContaining({ "x-omm-session": "epoch" }) }),
+  await screen.findByText(/云端私人空间 · 上海时间/);
+  await waitFor(() =>
+    expect(req).toHaveBeenCalledWith(
+      "/api/v1/desk",
+      expect.objectContaining({ headers: expect.objectContaining({ "x-omm-session": "epoch" }) }),
+    ),
   );
   expect(screen.queryByText(/本机|这台 Mac/)).toBeNull();
 });

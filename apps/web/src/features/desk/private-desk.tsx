@@ -115,7 +115,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
       )}
       <div className="desk-label">
         <LockKeyhole size={14} />
-        {account.privateHost ? "云端隔离空间" : "本机隔离空间"} · 上海时间{" "}
+        {account.privateHost ? "云端私人空间" : "本机隔离空间"} · 上海时间{" "}
         <button className="desk-tool" onClick={refresh} disabled={loading}>
           <RefreshCw />
           {loading ? "读取中" : "刷新"}
@@ -191,7 +191,7 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
               <p className="desk-prompt">用 Mira ID 登录，找回你的委托与成果。</p>
               <div className="desk-row">
                 <small>
-                  {workspace === "cloud" ? "云端隔离空间 · 仅限隔离账号" : "仅限本机隔离账号"}
+                  {workspace === "cloud" ? "私人空间 · 仅限已开通的 Mira ID" : "仅限本机隔离账号"}
                 </small>
                 <Button variant="primary" size="lg" onClick={() => void run("login")}>
                   使用 Mira ID 登录

@@ -52,7 +52,7 @@ export function AccountPanel({ session }: { session: ReturnType<typeof useAccoun
       </Link>
       <h1 className="text-2xl font-semibold">私人空间</h1>
       {session.workspace === "cloud" && (
-        <p className="text-sm text-text-secondary">云端隔离空间 · 仅限隔离账号</p>
+        <p className="text-sm text-text-secondary">私人空间 · 仅限已开通的 Mira ID</p>
       )}
       {notice && (
         <Alert variant="warning" onClose={() => setNotice("")}>
