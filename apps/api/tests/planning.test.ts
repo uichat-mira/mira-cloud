@@ -19,7 +19,15 @@ const reply = (text: string, stop = true) => {
         },
       ],
     },
-    { choices: [], usage: { prompt_tokens: 48, completion_tokens: 18, total_tokens: 66 } },
+    {
+      choices: [],
+      usage: {
+        prompt_tokens: 48,
+        prompt_tokens_details: { cached_tokens: 12 },
+        completion_tokens: 18,
+        total_tokens: 66,
+      },
+    },
   ];
   return new Response(
     chunks.map((c) => "data: " + JSON.stringify(c) + "\n\n").join("") + "data: [DONE]\n\n",

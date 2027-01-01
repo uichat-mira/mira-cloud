@@ -137,6 +137,10 @@ export const charges = pgTable(
     period: text("period").notNull(),
     reserved: integer("reserved").notNull(),
     actual: integer("actual"),
+    model: text("model"),
+    reservedTokens: integer("reserved_tokens").notNull().default(0),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
     state: text("state", { enum: ["reserved", "unknown", "settled"] }).notNull(),
     started: timestamp("started", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -147,6 +151,13 @@ export const charges = pgTable(
     check(
       "charge_state",
       sql`${t.reserved} >= 0 and ((${t.state}='settled' and ${t.actual} is not null and ${t.actual} >= 0) or (${t.state} in ('reserved','unknown') and ${t.actual} is null))`,
+    ),
+    check(
+      "charge_tokens",
+      sql`(${t.model} is null and ${t.reservedTokens} = 0 and ${t.inputTokens} is null and ${t.outputTokens} is null)
+        or (${t.model} is not null and ${t.reservedTokens} > 0 and ${t.reserved} = 0
+          and ((${t.state} = 'settled' and ${t.actual} = 0 and coalesce(${t.inputTokens}, 0) > 0 and coalesce(${t.outputTokens}, 0) > 0)
+            or (${t.state} <> 'settled' and ${t.inputTokens} is null and ${t.outputTokens} is null)))`,
     ),
   ],
 ).enableRLS();

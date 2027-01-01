@@ -16,7 +16,7 @@ export type LanguageModel = {
 };
 
 // This binding is deliberately text-only. No ambient provider credentials, tools,
-// remote redirects or agent loop are available to the isolated planner.
+// remote redirects or agent loop are available to the isolated planner and briefing writer.
 export function localModel(
   baseUrl: string,
   name: string,
@@ -103,7 +103,11 @@ export function localModel(
       signal.throwIfAborted();
       if (result.stopReason !== "stop" || !text || result.content.some((p) => p.type !== "text"))
         throw new Error("Incomplete model response");
-      return { text, inputTokens: result.usage.input, outputTokens: result.usage.output };
+      return {
+        text,
+        inputTokens: result.usage.input + result.usage.cacheRead + result.usage.cacheWrite,
+        outputTokens: result.usage.output,
+      };
     },
   };
 }

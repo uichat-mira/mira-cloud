@@ -22,7 +22,7 @@ export function blocked(plan: Candidate) {
   );
 }
 export function limits(plan: Candidate) {
-  if (plan.outline.selection) return readScope(plan.outline.selection);
+  if (plan.outline.selection) return readScope(plan.outline.selection, plan.outline.deliverable);
   return (
     boundary(plan) ||
     (plan.outline.kind === "night"

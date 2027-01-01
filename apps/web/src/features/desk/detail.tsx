@@ -10,6 +10,7 @@ import {
   live,
   message,
   nextWake,
+  preparationLead,
   rhythm,
   stamp,
   status,
@@ -28,9 +29,19 @@ type Props = {
   refresh: () => void;
   compose: (editor: Editor) => void;
 };
+const synthesisLabels = {
+  written: "本机已生成晨报，可按正文编号核对下方资料。",
+  empty: "没有可用于撰写的资料，已整理清单。",
+  unavailable: "本机模型未能按时完成，已整理清单。",
+  limit: "本月可用模型额度不足，已整理清单。",
+  uncertain: "上次写稿结果无法确认，未重复调用，已整理清单。",
+  invalid: "晨报内容或引用未通过核对，已整理清单。",
+  paused: "备稿时委托已暂停，已整理清单。",
+};
 function Artifact({ item, api, refresh, compose }: Props) {
   const [result, setResult] = useState<Awaited<ReturnType<DeskClient["read"]>>>();
   const body = result?.body;
+  const synthesis = result?.synthesis ?? item.report?.synthesis;
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   const { occurrence, version, seen } = item;
@@ -57,7 +68,9 @@ function Artifact({ item, api, refresh, compose }: Props) {
     <>
       <h1>
         {item.outline?.selection
-          ? "资料清单"
+          ? synthesis?.status === "written"
+            ? "私人晨报"
+            : "资料清单"
           : item.timing === "overnight"
             ? "晨间检查摘要"
             : "给自己的信"}
@@ -77,6 +90,16 @@ function Artifact({ item, api, refresh, compose }: Props) {
             重新读取
           </button>
         </Alert>
+      )}
+      {synthesis && (
+        <div className="mb-4 space-y-1 text-text-secondary wrap-anywhere">
+          <p>{synthesisLabels[synthesis.status]}</p>
+          {synthesis.input !== undefined && synthesis.output !== undefined && (
+            <small className="plan-usage">
+              本机 · {synthesis.model} · 输入 {synthesis.input} / 输出 {synthesis.output} tokens
+            </small>
+          )}
+        </div>
       )}
       {body ? (
         <div className="job-output">
@@ -129,7 +152,11 @@ function Trail({ item }: { item: Work }) {
   if (r.preparedAt && (item.timing === "overnight" || item.outline?.selection))
     events.push({
       at: r.preparedAt,
-      text: item.outline?.selection ? "已整理资料清单" : "已备稿，等待交付",
+      text: r.synthesis
+        ? synthesisLabels[r.synthesis.status]
+        : item.outline?.selection
+          ? "已整理资料清单"
+          : "已备稿，等待交付",
     });
   if (r.deliveredAt) events.push({ at: r.deliveredAt, text: "已送至成果" });
   return (
@@ -216,8 +243,8 @@ export function WorkDetail(props: Props) {
                     " " +
                     (wake === r?.dueAt
                       ? "交付"
-                      : wake === (r?.dueAt ?? 0) - (item.timing === "soon" ? 5000 : 300000)
-                        ? item.outline?.selection
+                      : wake === (r?.dueAt ?? 0) - preparationLead(item)
+                        ? item.outline?.selection && !item.outline.deliverable
                           ? "整理清单"
                           : "备稿"
                         : "检查")}
@@ -241,6 +268,8 @@ export function WorkDetail(props: Props) {
                       <>
                         <br />
                         {v.outline.goal} · {v.outline.focus}
+                        {v.outline.selection &&
+                          (v.outline.deliverable ? " · 生成晨报" : " · 资料清单")}
                       </>
                     )}
                   </p>

@@ -132,6 +132,7 @@ export async function readReport(harness: Harness, occurrence: string) {
           ...(p.accepted ? { accepted: p.accepted, actions: p.actions ?? [] } : {}),
           checks: p.checks,
           ...(p.findings && status !== "cancelled" ? { findings: p.findings } : {}),
+          ...(p.synthesis && status !== "cancelled" ? { synthesis: p.synthesis } : {}),
           paused: p.paused,
           reason: p.reason,
           preparedAt: p.preparedAt,

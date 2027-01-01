@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { Alert, Button } from "../../components/mira-design/index.ts";
-import { useAccount } from "./use-account";
+import { useAccount, type Usage } from "./use-account";
 const text = {
   none: "仅本次登录。需要关页后继续工作时，可在 Mira ID 确认离线托管。",
   active: "已确认离线托管。退出当前设备后，托管仍然有效。",
@@ -9,6 +9,36 @@ const text = {
   reconnect: "托管已暂停。请重新在 Mira ID 确认。",
 };
 
+const number = (value: number) => value.toLocaleString("zh-CN");
+function MonthlyUsage({ usage }: { usage: Usage | null | undefined }) {
+  return (
+    <section className="space-y-2 tabular-nums">
+      <h2 className="font-semibold">本月模型用量</h2>
+      {usage === undefined ? (
+        <p role="status">正在读取用量…</p>
+      ) : usage === null ? (
+        <Alert variant="warning">暂时无法读取用量，请刷新重试。</Alert>
+      ) : (
+        <>
+          <p>
+            {usage.period} · 本空间余额{" "}
+            <strong>{number(Math.max(0, usage.limit - usage.used - usage.held))}</strong> /{" "}
+            {number(usage.limit)} tokens
+          </p>
+          <p className="text-sm text-text-secondary">
+            已用 {number(usage.used)} · 输入 {number(usage.input)} · 输出 {number(usage.output)} ·
+            暂占 {number(usage.held)}
+          </p>
+          <p className="text-sm text-text-secondary">
+            本机调用 {number(usage.calls)} 次 · 外部费用 0 元
+            {usage.unknown > 0 && `。其中 ${number(usage.unknown)} 次用量待核实，暂占额度。`}
+          </p>
+          <p className="text-sm text-text-secondary">每次调用先预留额度，完成后按实际用量结算。</p>
+        </>
+      )}
+    </section>
+  );
+}
 export function AccountPage() {
   const session = useAccount();
   return <AccountPanel session={session} />;
@@ -78,6 +108,7 @@ export function AccountPanel({ session }: { session: ReturnType<typeof useAccoun
               )}
             </div>
           </div>
+          {view.account.metered && <MonthlyUsage usage={view.usage} />}
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">已授权的服务</h2>

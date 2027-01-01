@@ -41,8 +41,12 @@ const fields = z.strictObject({
   question: sentence,
 });
 export const outline = fields
-  .extend({ replies: z.array(text.max(300)).max(5), selection: selection.optional() })
-  .refine((x) => !x.selection || x.kind === "research");
+  .extend({
+    replies: z.array(text.max(300)).max(5),
+    selection: selection.optional(),
+    deliverable: z.literal("brief").optional(),
+  })
+  .refine((x) => (!x.selection || x.kind === "research") && (!x.deliverable || !!x.selection));
 const schema = {
   type: "object",
   properties: {
