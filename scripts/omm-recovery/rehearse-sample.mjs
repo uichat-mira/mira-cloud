@@ -20,6 +20,7 @@ export async function populate(directory, sql) {
         VALUES ('${row.id}','${row.marker}','${owner}','omm-drill','${disk.volume}',true,true);
       INSERT INTO omm_terminals(id,owner,purpose,sealed) VALUES(gen_random_uuid(),'${owner}','offline','disposable');
       INSERT INTO omm_browsers(slot,binding,until) VALUES('${label}','disposable',now());
+      INSERT INTO omm_model_settings(owner,revision,sealed) VALUES('${owner}',1,'disposable');
       INSERT INTO omm_wakes(space_id,node,next_wake_at,dirty) VALUES('${row.id}','omm-drill',now(),false);
       INSERT INTO omm_charges(owner,occurrence,operation,period,reserved,actual,state)
         VALUES('${owner}','same','test','2027-01',0,0,'settled');

@@ -126,6 +126,22 @@ export const wakes = pgTable(
   ],
 ).enableRLS();
 
+// Keep sealed provider credentials out of the space inventory and recovery dumps.
+export const modelSettings = pgTable(
+  "omm_model_settings",
+  {
+    owner: text("owner")
+      .primaryKey()
+      .references(() => spaces.owner),
+    revision: integer("revision").notNull(),
+    sealed: text("sealed").notNull(),
+  },
+  (t) => [
+    privateRows("model_settings_owner", sql`${t.owner}`, "owner"),
+    check("model_settings_valid", sql`${t.revision} > 0 and length(${t.sealed}) > 0`),
+  ],
+).enableRLS();
+
 export const charges = pgTable(
   "omm_charges",
   {
@@ -138,6 +154,11 @@ export const charges = pgTable(
     reserved: integer("reserved").notNull(),
     actual: integer("actual"),
     model: text("model"),
+    providerId: text("provider_id"),
+    modelRole: text("model_role"),
+    modelRevision: integer("model_revision"),
+    inputNano: integer("input_nano"),
+    outputNano: integer("output_nano"),
     reservedTokens: integer("reserved_tokens").notNull().default(0),
     inputTokens: integer("input_tokens"),
     outputTokens: integer("output_tokens"),
@@ -155,9 +176,18 @@ export const charges = pgTable(
     check(
       "charge_tokens",
       sql`(${t.model} is null and ${t.reservedTokens} = 0 and ${t.inputTokens} is null and ${t.outputTokens} is null)
-        or (${t.model} is not null and ${t.reservedTokens} > 0 and ${t.reserved} = 0
-          and ((${t.state} = 'settled' and ${t.actual} = 0 and coalesce(${t.inputTokens}, 0) > 0 and coalesce(${t.outputTokens}, 0) > 0)
+        or (${t.model} is not null and ${t.reservedTokens} > 0
+          and ((${t.state} = 'settled' and coalesce(${t.inputTokens}, 0) > 0 and coalesce(${t.outputTokens}, 0) > 0)
             or (${t.state} <> 'settled' and ${t.inputTokens} is null and ${t.outputTokens} is null)))`,
+    ),
+    check(
+      "charge_terms",
+      sql`(${t.modelRevision} is null and ${t.providerId} is null and ${t.modelRole} is null
+          and ${t.inputNano} is null and ${t.outputNano} is null
+          and (${t.model} is null or (${t.reserved} = 0 and coalesce(${t.actual}, 0) = 0)))
+        or (${t.model} is not null and ${t.providerId} is not null and ${t.modelRole} is not null
+          and coalesce(${t.modelRevision}, -1) >= 0 and coalesce(${t.inputNano}, -1) between 0 and 1000000
+          and coalesce(${t.outputNano}, -1) between 0 and 1000000)`,
     ),
   ],
 ).enableRLS();

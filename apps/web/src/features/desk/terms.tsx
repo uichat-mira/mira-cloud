@@ -21,8 +21,9 @@ export function blocked(plan: Candidate) {
       : (plan.outline.kind === "night") !== (plan.timing === "overnight")),
   );
 }
-export function limits(plan: Candidate) {
-  if (plan.outline.selection) return readScope(plan.outline.selection, plan.outline.deliverable);
+export function limits(plan: Candidate, writer?: string) {
+  if (plan.outline.selection)
+    return readScope(plan.outline.selection, plan.outline.deliverable, writer);
   return (
     boundary(plan) ||
     (plan.outline.kind === "night"
@@ -32,10 +33,12 @@ export function limits(plan: Candidate) {
 }
 
 export function PlanTerms({
+  writer,
   plan,
   change,
 }: {
   plan: Candidate;
+  writer?: string | undefined;
   change: (value: Candidate) => void;
 }) {
   const { outline, deadline } = plan;
@@ -216,18 +219,22 @@ export function PlanTerms({
           <LockKeyhole size={16} />
           交付与边界
         </h3>
-        <p>{limits(plan)}</p>
+        <p>{limits(plan, writer)}</p>
       </section>
     </div>
   );
 }
 
 export function Review({
+  writer,
+  isolated = true,
   plan,
   checked,
   mark,
 }: {
   plan: Candidate;
+  writer?: string | undefined;
+  isolated?: boolean;
   checked: boolean[];
   mark: (values: boolean[]) => void;
 }) {
@@ -242,10 +249,11 @@ export function Review({
     ],
     [
       "交付与边界",
-      limits(plan) +
+      limits(plan, writer) +
         (plan.outline.selection
-          ? " 仅本人可读，请保持 Mac 运行。"
-          : " 仅本人可读，不联网采集、不外发、不计费。请让 Mac 保持运行。"),
+          ? " 交付的成果仅本人可读。"
+          : " 仅本人可读，执行时不联网采集、不调用模型。") +
+        (isolated ? "请让 Mac 保持运行。" : ""),
     ],
   ];
   return (

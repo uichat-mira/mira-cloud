@@ -21,7 +21,7 @@ BEGIN
   END IF;
 
   FOR obj IN
-    SELECT c.*, c.relname IN ('omm_spaces','omm_terminals','omm_browsers','omm_wakes','omm_charges') AS private_table,
+    SELECT c.*, c.relname IN ('omm_spaces','omm_terminals','omm_browsers','omm_wakes','omm_charges','omm_model_settings') AS private_table,
       c.relname = 'omm_host_inventory' AS inventory
     FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','v','p','m','f')
   LOOP
@@ -47,8 +47,8 @@ BEGIN
   END LOOP;
 
   IF (SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace AND
-      ((relkind = 'r' AND relname IN ('omm_spaces','omm_terminals','omm_browsers','omm_wakes','omm_charges'))
-       OR (relkind = 'v' AND relname = 'omm_host_inventory'))) <> 6
+      ((relkind = 'r' AND relname IN ('omm_spaces','omm_terminals','omm_browsers','omm_wakes','omm_charges','omm_model_settings'))
+       OR (relkind = 'v' AND relname = 'omm_host_inventory'))) <> 7
   THEN
     RAISE EXCEPTION 'Missing private runtime migrations';
   END IF;

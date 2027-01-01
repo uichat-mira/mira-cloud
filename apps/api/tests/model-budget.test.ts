@@ -35,3 +35,36 @@ it("does not reserve or invoke a model for a request cancelled before admission"
   ).rejects.toBe(reason);
   expect(model.generate).not.toHaveBeenCalled();
 });
+
+it.each([
+  { context: 1024 },
+  { context: 32769 },
+  { output: 31 },
+  { output: 2049 },
+  { inputPrice: 0.0001 },
+  { inputPrice: -1 },
+  { outputPrice: Number.NaN },
+  { outputPrice: 1000.001 },
+  { tokenLimit: 8193 },
+  { moneyLimit: 0.01 },
+  { moneyLimit: 1_000_000_001 },
+  { revision: -1 },
+])("refuses an invalid price, revision or cap before contacting the model (%j)", (overrides) => {
+  const policy = {
+    providerId: "provider",
+    role: "deep",
+    revision: 1,
+    context: 4096,
+    output: 384,
+    tokenLimit: 8192,
+    moneyLimit: 25000,
+    inputPrice: 1,
+    outputPrice: 3,
+    ...overrides,
+  };
+  const model = { name: "small", generate: vi.fn() };
+  expect(() =>
+    modelBudget(unavailable, Date.now, 8192).wrap("owner", "a", "plan", model, policy),
+  ).toThrow(Limit);
+  expect(model.generate).not.toHaveBeenCalled();
+});

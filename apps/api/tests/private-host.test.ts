@@ -60,6 +60,17 @@ it("starts private with a separate runtime role and explicit account admission",
   await expect(runtimeDatabase(env, async () => "bad")).rejects.toThrow("Invalid private");
 });
 
+it("enables managed model connections only for the single admitted production account", async () => {
+  const managed = { ...env, OMM_MODEL_ENDPOINTS: "https://provider.example/v1" };
+  const pair = owner + "\n" + digest(random());
+  expect((await privateSettings(managed, reader())).config.admission).toEqual(new Set([owner]));
+  await expect(privateSettings(managed, reader(pair))).rejects.toThrow("Invalid private");
+  await expect(privateSettings({ ...managed, OMM_REHEARSAL: "on" }, reader())).rejects.toThrow(
+    "Invalid private",
+  );
+  expect((await privateSettings(env, reader(pair))).config.admission?.size).toBe(2);
+});
+
 it("keeps public mode off and rejects partial deployment switches", async () => {
   expect(await configuredIdentity(undefined, { NODE_ENV: "production" })).toBeUndefined();
   for (const vars of [

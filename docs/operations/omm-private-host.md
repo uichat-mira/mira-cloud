@@ -10,7 +10,7 @@
 4. 仅录入经过本人确认的 Account ID 对应的 OMM_OWNER_SHA256。选择 private，首次在 restored_archive 填写上述实际恢复包的 SHA-256。宿主必须同时匹配记录与现存归档。开启每半小时的加密备份计时器，用户进入私人工作台后核对服务目录，单独确认离线委托。Mac 每 15 分钟拉取一次。断网期间本机可继续生成备份，异地副本会滞后。计时器并不保证恢复指标。
 5. 下一版仍选择 private。不得直接改用公开模式。部署与备份共用写入锁，备份期间会短暂停止 API。回滚保留原模式、原卷与数据库，失败时先停止新写入者。已启用的生产账号变更需独立核对，不得以重新演练代替撤权。
 
-以下命令解释独立验收机上的等价步骤。生产只使用上述发布工作流。腾讯默认不启用模型，生产推理需要另行确认同机推理进程、内存和时延。
+以下命令解释独立验收机上的等价步骤。生产只使用上述发布工作流。07-E 在 private 发布中挂载 [MIRA-AI 地址配置](../../deploy/mira-cloud/compose.mira-ai.yaml)，只允许现有单账号使用[模型与推理](../architecture/omm-07-models.md)。public 和 rehearse 保持关闭。此配置只指定服务地址，用户在登录后保存密钥，模型权限初始关闭。发布过程中不调用模型。
 
 ## 发布前准备
 
@@ -25,7 +25,7 @@ psql -X -v ON_ERROR_STOP=1 -f scripts/omm-host/role.sql
 psql -X -v ON_ERROR_STOP=1 -f scripts/omm-host/verify.sql
 ```
 
-`omm_api` 只用于运行时。无超级权限、角色成员关系、建库建角、复制或绕过 RLS 权限，不持有业务表。允许五张强制 RLS 表的查询、新增、更新，仅在 `omm_browsers`、`omm_terminals` 可删除。跨空间清点只读 `omm_host_inventory` 视图。服务端仍须验证身份，并在事务内限定账号、浏览器槽位和节点。
+`omm_api` 只用于运行时。无超级权限、角色成员关系、建库建角、复制或绕过 RLS 权限，不持有业务表。允许六张强制 RLS 表（含 `omm_model_settings`）的查询、新增、更新，仅在 `omm_browsers`、`omm_terminals` 可删除。跨空间清点只读 `omm_host_inventory` 视图。服务端仍须验证身份，并在事务内限定账号、浏览器槽位和节点。
 
 ## 文件与配置
 
@@ -58,6 +58,8 @@ layers=(-f deploy/mira-cloud/compose.yaml -f deploy/mira-cloud/compose.private.y
 docker compose --profile migration "${layers[@]}" config --format json | node scripts/omm-host/check.mjs
 ```
 
+复现腾讯 private 模式须在预检前追加 `layers+=(-f deploy/mira-cloud/compose.offsite.yaml -f deploy/mira-cloud/compose.mira-ai.yaml)` 并按[异地备份规程](omm-offsite.md)准备接收凭证摘要。验收要求匿名请求 `/api/v1/models` 带 `X-OMM-Request: 1` 时返回 401，准入文件只有既定账号。登录后先核对账号、服务商和限额，再主动测试，核对 Token、费用估算及服务商实扣。撤下单个连接可在页面移除服务商，停用整项配置时须同时撤下专用 Compose 层及对应的模型路由烟测，走受保护发布流程。
+
 仅启用[同机自托管推理](../architecture/omm-06-model.md)时设置 `OMM_SERVER_MODEL`，在预检前追加 `layers+=(-f deploy/mira-cloud/compose.private-model.yaml)`。另备推理进程，与 API 共享网络命名空间（可用 `network_mode: service:api`），仅监听 `127.0.0.1:8080`。禁止发布推理端口、提示日志、跨请求缓存、上游转发和付费模型。私有 API 启动不会安装模型。未启用时不可显示可用的起草能力。
 
 通过预检后，在隔离实例启动私有 API，核对其唯一对外映射为宿主回环 `127.0.0.1:34170`，检查 `/api/v1/ready`。在切换私有静态根前，使用[入口生成器](../../scripts/omm-web-entry.mjs)输出独立目录，指定一个已有的可信父目录 `STAGING`。
@@ -74,7 +76,7 @@ node scripts/omm-web-entry.mjs apps/web/dist/index.html "$STAGING/cloud/index.ht
 
 ## 灾备恢复与复验
 
-在空白隔离实例先按[恢复规程](omm-recovery.md)还原，再为恢复卷复核并设置上表 UID/GID 与权限。恢复包不带运行角色授权，须重新执行 `role.sql`、交互设置全新密码、更新密钥文件、执行 `verify.sql` 和合并预检。保持入口及后台关闭，验证旧浏览器与托管记录、唤醒索引、宿主注册数均为零。逐项复核授权、未知外发、用量及待办后再决定恢复范围。禁止批量复写唤醒记录或自动恢复旧任务。
+在空白隔离实例先按[恢复规程](omm-recovery.md)还原，再为恢复卷复核并设置上表 UID/GID 与权限。恢复包不带运行角色授权，须重新执行 `role.sql`、交互设置全新密码、更新密钥文件、执行 `verify.sql` 和合并预检。保持入口及后台关闭，验证旧浏览器与托管记录、模型设置、唤醒索引、宿主注册数均为零。逐项复核授权、未知外发、用量及待办后再决定恢复范围。禁止批量复写唤醒记录或自动恢复旧任务。
 
 开发自检可在隔离环境运行。PG 测试仅用当前非 root 用户的临时本地集群，需要 PostgreSQL 16 的 `initdb`、`pg_ctl` 和 `psql`。
 

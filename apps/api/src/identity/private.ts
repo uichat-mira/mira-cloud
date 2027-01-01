@@ -59,6 +59,9 @@ export async function privateSettings(env: NodeJS.ProcessEnv, read = readSecret)
   const rehearsal = env["OMM_REHEARSAL"] ?? "off";
   if (rehearsal !== "on" && rehearsal !== "off") throw invalid();
   const owners = list.split("\n");
+  // This release authorizes model settings only on a single-owner host.
+  if (env["OMM_MODEL_ENDPOINTS"] !== undefined && (owners.length !== 1 || rehearsal !== "off"))
+    throw invalid();
   if (
     owners.length > 1000 ||
     owners.some((v) => !/^[0-9a-f]{64}$/.test(v)) ||

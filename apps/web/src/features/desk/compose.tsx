@@ -26,6 +26,7 @@ const modes = [
   ["overnight", "明早九点"],
 ] as const;
 export type ComposeProps = {
+  isolated?: boolean;
   editor: Editor;
   api: DeskClient;
   hosted: boolean;
@@ -33,6 +34,7 @@ export type ComposeProps = {
   close: (id?: string) => void;
 };
 export function Compose({
+  isolated = true,
   editor: { draft, source, initialText, review = false },
   api,
   hosted,
@@ -197,7 +199,8 @@ export function Compose({
                 : "只做一次，按时将这段原文送至「成果」。"}
             </li>
             <li>
-              只在你的私人空间交付，不联网采集、不外发、不计费。关掉页面后，请让 Mac 保持运行。
+              只在你的私人空间交付，不联网采集、不外发、不计费。
+              {isolated && "关掉页面后，请让 Mac 保持运行。"}
             </li>
           </ul>
           <p>

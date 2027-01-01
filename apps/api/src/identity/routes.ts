@@ -1,3 +1,6 @@
+import { modelCenter } from "../models/center.js";
+import { modelEndpoints } from "../models/endpoint.js";
+import { modelRoutes } from "../models/routes.js";
 import { Limit } from "../host/usage.js";
 import { target } from "../sources/readers.js";
 import { stream } from "hono/streaming";
@@ -32,15 +35,23 @@ export async function identity(
   hostOptions?: HostOptions,
   displayName?: (subject: string) => string | undefined,
   model?: LanguageModel,
+  endpoints?: readonly string[],
 ) {
   const repository = store(db, config);
   await repository.ready();
   const client = platform(config, send, now);
+  if (endpoints && (!hostOptions || model)) throw new Error("Choose one model configuration");
+  const center = endpoints
+    ? modelCenter(repository, now, endpoints, hostOptions?.monthlyTokens)
+    : undefined;
+  await center?.ready();
+  const active = center ?? model;
   const planning =
-    hostOptions && model ? planner(repository, model, now, hostOptions.monthlyTokens) : undefined;
+    hostOptions && active ? planner(repository, active, now, hostOptions.monthlyTokens) : undefined;
   const host = hostOptions
     ? (await import("../host/host.js")).spaceHost(repository, client, config, {
         ...hostOptions,
+        ...(center ? { bindBrief: center.bindBrief } : {}),
         ...(planning ? { synthesize: planning.synthesize } : {}),
         now,
       })
@@ -49,6 +60,7 @@ export async function identity(
     origin: config.origin,
     limiter: config.admission ? loginLimiter(now) : undefined,
     displayName,
+    center,
     planning,
     host,
     collecting: !!hostOptions?.serviceFetch,
@@ -57,6 +69,7 @@ export async function identity(
 }
 export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.ProcessEnv) {
   const mode = env["OMM_HOST"] ?? "off";
+  const endpoints = modelEndpoints(env);
   if (
     mode !== "private" &&
     Object.keys(env).some(
@@ -85,6 +98,7 @@ export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.Pro
       { ...(monthlyTokens === undefined ? {} : { monthlyTokens }), serviceFetch: publicMcp },
       undefined,
       await serverModel(env),
+      endpoints,
     );
   }
   if (env["NODE_ENV"] === "production" && env["OMM_IDENTITY"] === "on")
@@ -104,6 +118,7 @@ export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.Pro
     mode === "isolated" ? {} : undefined,
     undefined,
     configuredModel(env),
+    endpoints,
   );
 }
 export type Identity = Awaited<ReturnType<typeof identity>>;
@@ -122,9 +137,15 @@ export function routes(provider: Identity) {
     c.set("epoch", c.req.header("x-omm-session") ?? "");
     const writing =
       provider.host &&
-      ["/api/v1/briefings", "/api/v1/desk", "/api/v1/plans", "/api/v1/services/readers"].includes(
-        c.req.path,
-      );
+      [
+        "/api/v1/briefings",
+        "/api/v1/desk",
+        "/api/v1/plans",
+        "/api/v1/services/readers",
+        "/api/v1/models",
+        "/api/v1/models/discover",
+        "/api/v1/models/probe",
+      ].includes(c.req.path);
     const callback = c.req.path === "/api/v1/auth/callback";
     if (
       !callback &&
@@ -185,13 +206,16 @@ export function routes(provider: Identity) {
     await api.stop(c.get("slot"), c.get("epoch"));
     return c.body(null, 204);
   });
+  if (provider.center) app.route("/models", modelRoutes(provider.center, api));
   app.get("/session", async (c) => {
-    const account = await api.account(c.get("slot"));
+    const account = await api.account(c.get("slot"), provider.center?.describe);
     return c.json({
       ...account,
-      planner: provider.planning?.name,
+      ...(provider.center ? {} : { planner: provider.planning?.name }),
       ...(provider.planning ? { metered: true } : {}),
-      ...(provider.planning && provider.collecting ? { briefing: true } : {}),
+      ...(provider.planning && provider.collecting && (!provider.center || account.briefModel)
+        ? { briefing: true }
+        : {}),
       ...(provider.collecting ? { collecting: true } : {}),
       displayName: provider.displayName?.(account.subject),
     });

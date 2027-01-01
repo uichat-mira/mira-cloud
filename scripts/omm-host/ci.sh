@@ -26,7 +26,7 @@ export OMM_ORIGIN=https://desk.invalid MIRA_AUTH_ORIGIN=https://issuer.invalid
 export MIRA_CLOUD_CLIENT=mira-cloud:ci MIRA_CLOUD_DEPLOYMENT=ci OMM_NODE=ci-node
 OMM_VOLUME=$(node -p 'require("node:crypto").randomUUID()')
 export OMM_VOLUME
-compose=("${public[@]}" -f deploy/mira-cloud/compose.private.yaml)
+compose=("${public[@]}" -f deploy/mira-cloud/compose.private.yaml -f deploy/mira-cloud/compose.mira-ai.yaml)
 cleanup() {
   # The workflow owns the database, container diagnostics and final Compose down.
   "${public[@]}" stop api >/dev/null
@@ -70,6 +70,9 @@ done
 CHECK
 [[ "$("${api[@]}" -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' "$url/session")" == 401 ]]
 
+# No provider credential or external model call is needed to prove the route is guarded.
+[[ "$("${api[@]}" -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' "$url/models")" == 401 ]]
+[[ "$("${db[@]}" -c 'SELECT count(*) FROM omm_model_settings')" == 0 ]]
 # Do not follow an authorization URL. Only the local start and encrypted slot are tested.
 "${api[@]}" -f -X POST -H 'Content-Length: 0' -H 'x-omm-request: 1' -H "Origin: $OMM_ORIGIN" "$url/auth/login" |
   jq -e --arg issuer "$MIRA_AUTH_ORIGIN" '.url | startswith($issuer + "/v1/oauth/authorize?")' >/dev/null
