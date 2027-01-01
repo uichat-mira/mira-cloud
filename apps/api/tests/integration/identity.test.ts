@@ -172,7 +172,11 @@ const model = {
   name: "isolated",
   async generate({ input, preview }: { input: string; preview: (s: string) => void }) {
     modelInputs.push(input);
-    const text = JSON.stringify({ goal: "带钥匙", kind: "note", focus: "", question: "" });
+    const text = JSON.stringify(
+      input.includes('"facts":')
+        ? { highlights: [{ ref: 1, summary: "隔离订阅发布了更新。" }] }
+        : { goal: "带钥匙", kind: "note", focus: "", question: "" },
+    );
     preview(text);
     return { text, inputTokens: 20, outputTokens: 12 };
   },
@@ -216,11 +220,11 @@ afterAll(async () => {
   await admin.pool.query("DROP ROLE " + role);
   await admin.close();
 });
-function browser() {
+function browser(client = app) {
   let cookie = "",
     epoch = "";
   const call = (path: string, method = "GET", origin = cfg.origin) =>
-    app.request("/api/v1/" + path, {
+    client.request("/api/v1/" + path, {
       method,
       headers: { origin, cookie, "x-omm-request": "1", "x-omm-session": epoch },
     });
@@ -264,7 +268,7 @@ function browser() {
     return { owner: owner(subject), id: t.terminalId };
   }
   const post = async (body: unknown, path = "briefings") =>
-    app.request("/api/v1/" + path, {
+    client.request("/api/v1/" + path, {
       method: "POST",
       body: JSON.stringify(body),
       headers: {
@@ -875,6 +879,7 @@ it("keeps streamed suggestions inert, guards referenced sources and requires rev
   const a = browser(),
     b = browser();
   const input = { intent: "两分钟后提醒我带钥匙", replies: [], sourceId: null };
+  expect((await a.call("usage")).status).toBe(401);
   expect((await a.post(input, "plans")).status).toBe(401);
   await a.login(alice);
   await a.login(alice, true);
@@ -933,6 +938,13 @@ it("keeps streamed suggestions inert, guards referenced sources and requires rev
   const done = await a.post(ref, "plans");
   expect(await done.text()).toContain('"complete"');
   expect(modelInputs[1]).toContain("带钥匙");
+  expect(await (await a.call("usage")).json()).toMatchObject({
+    calls: 2,
+    input: 40,
+    output: 24,
+    used: 64,
+    held: 0,
+  });
   expect(modelInputs.join("")).not.toMatch(/mta_v1|mtr_v1|refresh_token|work-|OMM_SEAL_KEY/);
 }, 30000);
 
@@ -1020,3 +1032,104 @@ it("discovers only on request, binds the owner and rechecks access on every priv
   expect(stopped).not.toHaveProperty("findings");
   expect(news.methods).toHaveLength(count);
 }, 30000);
+
+it("writes only the confirmed brief, charges its owner once and withholds it until delivery", async () => {
+  const a = browser(),
+    b = browser();
+  enabled = ["news"];
+  await a.login(alice);
+  await a.login(alice, true);
+  await b.login(bob);
+  expect(await (await a.call("session")).json()).toMatchObject({ briefing: true, metered: true });
+  const measure = async (user: ReturnType<typeof browser>) => {
+    const response = await user.call("usage");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    return (await response.json()) as { used: number; calls: number };
+  };
+  const before = await measure(a),
+    other = await measure(b);
+  const target = { appId: "instance-news", serviceId: "news" };
+  const reply = await a.post(target, "services/readers");
+  const { stamp } = (await reply.json()) as { stamp: string };
+  const occurrence = "work-" + randomUUID();
+  const outline = {
+    goal: "近期新闻",
+    kind: "research",
+    focus: "社区",
+    question: "",
+    replies: [],
+    deliverable: "brief",
+  };
+  const change = {
+    action: "save",
+    occurrence,
+    version: 0,
+    intent: "整理社区消息",
+    timing: "soon",
+    deadline: null,
+    intervalHours: 1,
+    sourceId: null,
+    outline,
+  };
+  expect((await a.post(change, "desk")).status).toBe(400);
+  const selection = { ...target, tool: "guanlan_news_recent", stamp, query: "" };
+  expect((await a.post({ ...change, outline: { ...outline, selection } }, "desk")).status).toBe(
+    200,
+  );
+  const cmd = { occurrence, version: 1, action: "confirm", reviewed: true };
+  const initial = modelInputs.length;
+  expect((await a.post(cmd)).status).toBe(200);
+  const advance = async (ms: number) => {
+    now += ms;
+    await runner.scanOnce();
+  };
+  await advance(3500);
+  await advance(60000);
+  expect(modelInputs).toHaveLength(initial);
+  await advance(22000);
+  const path = "reports/" + occurrence;
+  expect(await (await a.call(path)).text()).not.toContain("隔离订阅发布了更新");
+  expect(modelInputs.at(-1)).toContain("隔离订阅");
+  expect(modelInputs.at(-1)).not.toMatch(
+    /private-news|instance-news|https:|Bearer|mta_v1|mtr_v1|work-/,
+  );
+  await advance(35000);
+  await runner.scanOnce();
+  const report = await (await a.call(path)).json();
+  expect(report).toMatchObject({
+    status: "delivered",
+    body: expect.stringContaining("隔离订阅发布了更新。 [1]"),
+    synthesis: { status: "written", references: [1], input: 20, output: 12 },
+  });
+  expect((await b.call(path)).status).toBe(404);
+  expect(modelInputs).toHaveLength(initial + 1);
+  expect(await measure(a)).toMatchObject({
+    used: before.used + 32,
+    calls: before.calls + 1,
+    held: 0,
+  });
+  expect(await measure(b)).toEqual(other);
+  enabled = [];
+}, 30000);
+
+it("returns an actionable budget error without invoking the model or changing the desk", async () => {
+  const capped = await identity(ctx.db, cfg, send, clock, { monthlyTokens: 0 }, undefined, model);
+  try {
+    const a = browser(createApp({ identity: capped }));
+    await a.login(bob);
+    const before = await (await a.call("desk")).json();
+    const calls = modelInputs.length;
+    const response = await a.post({ intent: "提醒我带钥匙", replies: [], sourceId: null }, "plans");
+    expect(
+      (await response.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown),
+    ).toEqual([{ event: "start" }, { event: "error", code: "limit" }]);
+    expect(modelInputs).toHaveLength(calls);
+    expect(await (await a.call("usage")).json()).toMatchObject({ limit: 0, used: 0, held: 0 });
+    expect(await (await a.call("desk")).json()).toEqual(before);
+  } finally {
+    await capped.host?.close();
+  }
+});

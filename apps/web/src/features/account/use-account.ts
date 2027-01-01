@@ -8,9 +8,23 @@ const session = z.object({
   expiresAt: z.iso.datetime(),
   planner: z.string().optional(),
   collecting: z.boolean().optional(),
+  briefing: z.boolean().optional(),
+  metered: z.boolean().optional(),
   isolatedHost: z.boolean().optional(),
   hosting: z.enum(["none", "active", "refreshing", "pending", "reconnect"]),
 });
+const count = z.int().nonnegative();
+const usage = z.object({
+  period: z.string().min(1),
+  limit: count,
+  used: count,
+  held: count,
+  input: count,
+  output: count,
+  calls: count,
+  unknown: count,
+});
+export type Usage = z.infer<typeof usage>;
 const list = z.object({
   services: z.array(
     z.object({
@@ -29,7 +43,7 @@ type View =
   | "disabled"
   | "guest"
   | "unavailable"
-  | { account: Account; services: z.infer<typeof list>["services"] | null };
+  | { account: Account; services: z.infer<typeof list>["services"] | null; usage?: Usage | null };
 export function useAccount(catalogue = true, home = false) {
   const navigate = useNavigate();
   const [query, setQuery] = useSearchParams();
@@ -101,7 +115,22 @@ export function useAccount(catalogue = true, home = false) {
         }
         if (!catalog.ok) throw new Error();
         const { services } = list.parse(await catalog.json());
-        if (!signal.aborted) setView({ account, services });
+        if (signal.aborted) return;
+        setView({ account, services });
+        if (account.metered !== true) return;
+        try {
+          const res = await request("usage", account.epoch);
+          if (signal.aborted) return;
+          if (res.status === 401) {
+            setView("guest");
+            return;
+          }
+          if (!res.ok) throw new Error();
+          const data = usage.parse(await res.json());
+          if (!signal.aborted) setView({ account, services, usage: data });
+        } catch {
+          if (!signal.aborted) setView({ account, services, usage: null });
+        }
       } catch {
         if (!signal.aborted) setView("unavailable");
       }

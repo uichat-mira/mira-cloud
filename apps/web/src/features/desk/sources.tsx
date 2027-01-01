@@ -16,7 +16,7 @@ const names = {
   whoyou_mail_search: "收件箱主题",
   list_devices: "设备名称和在线状态",
 };
-export function readScope(s: Selection) {
+export function readScope(s: Selection, deliverable: Candidate["outline"]["deliverable"]) {
   const range =
     s.tool === "list_devices"
       ? "不执行设备操作"
@@ -27,16 +27,21 @@ export function readScope(s: Selection) {
     s.appId + " / " + s.serviceId,
     names[s.tool],
     range,
-    "每次最多整理 40 条，累计保留前 48 条新增或变更记录。只交付资料清单，不生成分析报告，不外发。",
+    "每次只读最多 40 条，累计保留前 48 条新增或变更记录。",
+    deliverable === "brief"
+      ? "资料、时间和本月额度充足时，最多调用一次本机模型，生成带来源编号的晨报。无法成稿时交付资料清单，不外发。"
+      : "只交付资料清单，不生成分析报告，不外发。",
   ].join(" · ");
 }
 
 export function SourcePicker({
+  briefing,
   api,
   plan,
   change,
 }: {
   api: DeskClient;
+  briefing: boolean;
   plan: Candidate;
   change: (p: Candidate) => void;
 }) {
@@ -47,6 +52,13 @@ export function SourcePicker({
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const current = plan.outline.selection;
+  const brief = plan.outline.deliverable === "brief";
+  function setBrief(enabled: boolean) {
+    const outline = { ...plan.outline };
+    if (enabled) outline.deliverable = "brief";
+    else delete outline.deliverable;
+    change({ ...plan, outline });
+  }
   async function load(s?: Service) {
     if (loading) return;
     const stop = new AbortController();
@@ -145,6 +157,32 @@ export function SourcePicker({
           ))}
         </>
       )}
+      {current && briefing && (
+        <div>
+          <h3>交付形式</h3>
+          <div className="job-period omm-hours" role="group" aria-label="交付形式">
+            <button aria-pressed={!brief} onClick={() => setBrief(false)}>
+              资料清单
+            </button>
+            <button aria-pressed={brief} onClick={() => setBrief(true)}>
+              生成晨报
+            </button>
+          </div>
+          <small>
+            {brief
+              ? "本机撰写，附来源编号。未能成稿时仍会整理资料清单。"
+              : "仅整理新资料和变更，交付时不调用模型。"}
+          </small>
+        </div>
+      )}
+      {current && !briefing && brief && (
+        <p role="alert">
+          本机暂未开放晨报。
+          <button className="desk-tool" onClick={() => setBrief(false)}>
+            改为资料清单
+          </button>
+        </p>
+      )}
       {loading && <p role="status">正在核对来源…</p>}
       {error && <p role="alert">{error}</p>}
     </section>
@@ -206,7 +244,10 @@ export function EvidenceList({
           <small>
             {x.change === "added" ? "新增" : "变更"} · {x.source} · {stamp(x.observedAt)} 采集
           </small>
-          <h3>{x.title || x.source}</h3>
+          <h3>
+            {item.outline?.deliverable === "brief" && `[${i + 1}] `}
+            {x.title || x.source}
+          </h3>
           {x.detail && <p>{x.detail}</p>}
           {x.publishedAt !== null && <small>来源时间 · {stamp(x.publishedAt)}</small>}
           <details>

@@ -11,6 +11,7 @@ import {
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { defineTask, type Harness } from "@earendil-works/pi-durable";
 import { key, reports, validBody } from "./delivery.ts";
+import { compose, type Synthesis, type Synthesize } from "./synthesis.ts";
 
 export type Source = {
   appId: string;
@@ -26,7 +27,13 @@ export type Plan = {
   grantId: string;
   source: Source | null;
   selection?: Selection;
-  work?: { version: number; intent: string; intervalHours?: 1 | 2 };
+  work?: {
+    version: number;
+    intent: string;
+    intervalHours?: 1 | 2;
+    focus?: string;
+    deliverable?: "brief";
+  };
   // A deposited private receipt can be delivered without any generator.
   content:
     | { kind: "receipt"; body: string }
@@ -39,13 +46,14 @@ export type Progress = {
   actions?: { at: number; action: "pause" | "resume" | "end" }[];
   checks: Batch[];
   findings?: Finding[];
+  synthesis?: Synthesis;
   paused: boolean;
   preparedAt: number | null;
   reason: "revoked" | "ended" | null;
 };
 export type Permit = (plan: Plan) => Promise<"allow" | "revoked" | "retry">;
 export class Conflict extends Error {}
-type State = { phase: "step" };
+type State = { phase: "step"; compose?: true };
 const hour = 3600000,
   draftLead = 300000;
 const terminal = (result: "cancelled" | "delivered" | "missing") =>
@@ -55,26 +63,40 @@ const sleep = (until: number) =>
 
 // One durable task per occurrence. Checkpoints, draft and receipt share one
 // transaction line. There is no independently scheduled PostgreSQL job.
-export function briefingTask(permit: Permit, collect?: Collect) {
+export function briefingTask(permit: Permit, collect?: Collect, synthesize?: Synthesize) {
   return defineTask<Plan, State, "delivered" | "missing" | "cancelled">({
     name: "omm.briefing",
     version: 1,
     initial: () => ({ phase: "step" }),
     phases: {
-      step: async ({ input }, runtime, ctx) => {
+      step: async ({ input, state: { checkpoint } }, runtime, ctx) => {
         const { occurrence, dueAt, content } = input;
+        const brief = input.work?.deliverable === "brief";
+        const schedule =
+          content.kind === "collection"
+            ? windows(dueAt, content.short, input.work?.intervalHours ?? 1, brief)
+            : null;
         let decision = await permit(input);
+        let draft: Awaited<ReturnType<Synthesize>> | undefined;
         let observed: { target: number; data: ReadResult } | undefined;
-        if (content.kind === "collection" && decision === "allow") {
+        if (schedule && decision === "allow") {
           const snapshot = await runtime.snapshot(reports, occurrence, ctx);
           const state = snapshot?.progress;
           if (!state || !input.selection || !input.source || !collect) decision = "revoked";
-          else if (snapshot.status === "scheduled" && !state.paused) {
-            const { times, tolerance } = windows(
-              dueAt,
-              content.short,
-              input.work?.intervalHours ?? 1,
-            );
+          else if (
+            checkpoint.compose &&
+            snapshot.status === "ready" &&
+            brief &&
+            runtime.now() < dueAt
+          ) {
+            // Only committed observations go to the model. A crash can replay
+            // this phase, so the host reserves usage once per occurrence.
+            if (synthesize && !state.paused && state.findings?.length) {
+              draft = await synthesize(input, state.findings, state.checks);
+              decision = await permit(input);
+            } else draft = { synthesis: { status: state.paused ? "paused" : "unavailable" } };
+          } else if (snapshot.status === "scheduled" && !state.paused) {
+            const { times, tolerance } = schedule;
             const at = runtime.now();
             const target = times
               .slice(state.checks.length)
@@ -97,18 +119,19 @@ export function briefingTask(permit: Permit, collect?: Collect) {
           const p = report.progress;
           if (!p) throw new Error("Missing agreement");
           if (report.status === "cancelled") return terminal("cancelled");
-          if (decision === "retry") return sleep(at + 30000);
+          if (decision === "retry") {
+            // Once generation has started, retry only the authorization check.
+            return sleep(
+              checkpoint.compose && at < dueAt ? Math.min(at + 30000, dueAt) : at + 30000,
+            );
+          }
           if (decision === "revoked") {
             report.status = "cancelled";
             p.reason = "revoked";
             return terminal("cancelled");
           }
-          if (content.kind === "collection" && input.selection) {
-            const { times, tolerance, prepare } = windows(
-              dueAt,
-              content.short,
-              input.work?.intervalHours ?? 1,
-            );
+          if (schedule && input.selection) {
+            const { times, tolerance, prepare } = schedule;
             const items = p.findings ?? (p.findings = []);
             while (p.checks.length < times.length) {
               const target = times[p.checks.length]!;
@@ -132,10 +155,27 @@ export function briefingTask(permit: Permit, collect?: Collect) {
               p.checks.push(batch);
             }
             if (at < prepare) return sleep(prepare);
-            if (at < dueAt && report.body === null) {
-              report.body = receipt(items, p.checks, input.selection);
+            if (at < dueAt && (report.body === null || draft)) {
+              const coverage = receipt(items, p.checks, input.selection);
               p.preparedAt = at;
               report.status = "ready";
+              if (!brief) report.body = coverage;
+              else {
+                // Commit a truthful fallback and a new checkpoint together.
+                // Never replace it with a late or unverified model response.
+                const status = p.paused
+                  ? "paused"
+                  : !items.length
+                    ? "empty"
+                    : !synthesize
+                      ? "unavailable"
+                      : "uncertain";
+                const result = compose(draft ?? { synthesis: { status } }, items.length, coverage);
+                report.body = result.body;
+                p.synthesis = result.synthesis;
+                if (!draft && status === "uncertain")
+                  return { status: "running", checkpoint: { phase: "step", compose: true } };
+              }
             }
           }
           if (content.kind === "overnight") {

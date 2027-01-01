@@ -35,6 +35,7 @@ const outline = z.strictObject({
   question: z.string(),
   replies: z.array(z.string()),
   selection: selection.optional(),
+  deliverable: z.literal("brief").optional(),
 });
 const schedule = z.object({
   timing: z.enum(["pending", "soon", "once", "overnight"]),
@@ -45,10 +46,13 @@ const candidate = schedule.extend({ outline });
 const events = z.discriminatedUnion("event", [
   z.object({ event: z.literal("start") }),
   z.object({ event: z.literal("preview"), goal: z.string().max(240) }),
-  z.object({ event: z.literal("error"), code: z.enum(["busy", "expired", "unavailable"]) }),
+  z.object({
+    event: z.literal("error"),
+    code: z.enum(["busy", "expired", "unavailable", "limit"]),
+  }),
   z.object({
     event: z.literal("complete"),
-    plan: candidate,
+    plan: candidate.extend({ outline: outline.omit({ deliverable: true, selection: true }) }),
     usage: z.object({ model: z.string(), input: z.number(), output: z.number() }),
   }),
 ]);
@@ -62,6 +66,23 @@ const revision = z.object({
   outline: outline.nullable().optional(),
 });
 const report = z.object({
+  synthesis: z
+    .object({
+      status: z.enum([
+        "written",
+        "empty",
+        "unavailable",
+        "limit",
+        "uncertain",
+        "invalid",
+        "paused",
+      ]),
+      model: z.string().optional(),
+      input: z.int().nonnegative().optional(),
+      output: z.int().nonnegative().optional(),
+      references: z.array(z.int().positive()).optional(),
+    })
+    .optional(),
   status: z.enum(["scheduled", "ready", "delivered", "missing", "cancelled"]),
   dueAt: z.number(),
   deliveredAt: z.number().nullable(),
@@ -191,6 +212,8 @@ export function client(epoch: string, expired: () => void) {
             const event = events.parse(JSON.parse(line));
             if (event.event === "error") {
               if (event.code === "expired") expired();
+              if (event.code === "limit")
+                throw new Rejected("本月可用模型额度不足，原稿已保留。可在私人空间查看用量。");
               throw new Rejected(
                 event.code === "busy"
                   ? "本机模型正在处理另一份委托，请稍后再试。"
@@ -270,7 +293,16 @@ export function status(w: Work) {
   }
   if (r.status === "cancelled") return r.reason === "revoked" ? "已结束 · 授权失效" : "已提前结束";
   if (r.status === "missing") return "到期未能备稿";
-  if (r.status === "delivered") return (w.seen ? "已读" : "未读") + " · " + stamp(r.deliveredAt!);
+  if (r.status === "delivered") {
+    const format = r.synthesis
+      ? r.synthesis.status === "written"
+        ? "晨报 · "
+        : "资料清单 · "
+      : "";
+    return format + (w.seen ? "已读" : "未读") + " · " + stamp(r.deliveredAt!);
+  }
+  if (r.status === "ready" && r.synthesis?.status === "written")
+    return "晨报已备妥 · " + stamp(r.dueAt);
   if (r.dueAt <= Date.now()) return "已到交付时间 · 等待回执";
   return (
     (w.outline?.selection && !r.paused
@@ -288,14 +320,18 @@ export function status(w: Work) {
     stamp(r.dueAt)
   );
 }
+export function preparationLead(item: Work) {
+  if (item.timing === "overnight") return 300000;
+  return item.outline?.deliverable === "brief" ? 35000 : 5000;
+}
 export function nextWake(item: Work) {
   const r = item.report;
   if (!r || !live(item)) return null;
   if (item.outline?.selection && item.timing === "soon" && r.status === "scheduled")
-    return r.dueAt - ([117000, 57000, 5000][r.checks.length] ?? 0);
+    return r.dueAt - ([117000, 57000, preparationLead(item)][r.checks.length] ?? 0);
   if (item.timing === "overnight" && r.status === "scheduled")
     return r.checks.length <= 10 / item.intervalHours
       ? r.dueAt - (11 - r.checks.length * item.intervalHours) * 3600000
-      : r.dueAt - 300000;
+      : r.dueAt - preparationLead(item);
   return r.dueAt;
 }

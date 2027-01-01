@@ -1,3 +1,4 @@
+import { Limit } from "../host/usage.js";
 import { target } from "../sources/readers.js";
 import { stream } from "hono/streaming";
 import type { LanguageModel } from "@mira-cloud/omm-runtime";
@@ -34,16 +35,19 @@ export async function identity(
   const repository = store(db, config);
   await repository.ready();
   const client = platform(config, send, now);
+  const planning =
+    hostOptions && model ? planner(repository, model, now, hostOptions.monthlyTokens) : undefined;
   const host = hostOptions
     ? (await import("../host/host.js")).spaceHost(repository, client, config, {
         ...hostOptions,
+        ...(planning ? { synthesize: planning.synthesize } : {}),
         now,
       })
     : undefined;
   return {
     origin: config.origin,
     displayName,
-    planning: host && model ? planner(repository, model, now) : undefined,
+    planning,
     host,
     collecting: !!hostOptions?.serviceFetch,
     sessions: sessions(repository, client, config, now, host, hostOptions?.serviceFetch),
@@ -140,6 +144,8 @@ export function routes(provider: Identity) {
     return c.json({
       ...account,
       planner: provider.planning?.name,
+      ...(provider.planning ? { metered: true } : {}),
+      ...(provider.planning && provider.collecting ? { briefing: true } : {}),
       ...(provider.collecting ? { collecting: true } : {}),
       displayName: provider.displayName?.(account.subject),
     });
@@ -158,6 +164,12 @@ export function routes(provider: Identity) {
   }
   const plans = provider.planning;
   if (plans) {
+    app.get("/usage", async (c) => {
+      const access = await api.prepare(c.get("slot"), c.get("epoch"), null);
+      const summary = await plans.summary(access.owner);
+      await access.valid();
+      return c.json(summary);
+    });
     app.post("/plans", bodyLimit({ maxSize: 16384 }), async (c) => {
       if (c.req.header("content-type")?.split(";")[0] !== "application/json")
         return c.json({ error: { code: "JSON_REQUIRED" } }, 415);
@@ -181,7 +193,14 @@ export function routes(provider: Identity) {
           if (!signal.aborted)
             await write({
               event: "error",
-              code: e instanceof Expired ? "expired" : e instanceof Busy ? "busy" : "unavailable",
+              code:
+                e instanceof Expired
+                  ? "expired"
+                  : e instanceof Busy
+                    ? "busy"
+                    : e instanceof Limit
+                      ? "limit"
+                      : "unavailable",
             });
         }
       });

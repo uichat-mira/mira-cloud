@@ -4,7 +4,16 @@ import { access, mkdtemp, rename, writeFile, rm, realpath } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { openWriter, ensureSpace, viewReport, Conflict, type Plan } from "../src/index.ts";
+import {
+  openWriter,
+  ensureSpace,
+  viewReport,
+  Conflict,
+  editSpace,
+  overview,
+  type Synthesize,
+  type Plan,
+} from "../src/index.ts";
 
 async function fixture(t: TestContext, readers?: Parameters<typeof openWriter>[4]) {
   const directory = await realpath(await mkdtemp(join(tmpdir(), "host04-")));
@@ -25,6 +34,7 @@ async function fixture(t: TestContext, readers?: Parameters<typeof openWriter>[4
   };
   let now = 0;
   const denied = new Set<string>();
+  const retry = new Set<string>();
   async function run(
     at: number,
     command?: (w: Awaited<ReturnType<typeof openWriter>>) => Promise<void>,
@@ -33,7 +43,8 @@ async function fixture(t: TestContext, readers?: Parameters<typeof openWriter>[4
     const w = await openWriter(
       v,
       s,
-      async (p) => (denied.has(p.occurrence) ? "revoked" : "allow"),
+      async (p) =>
+        denied.has(p.occurrence) ? "revoked" : retry.has(p.occurrence) ? "retry" : "allow",
       () => now,
       readers,
     );
@@ -44,7 +55,20 @@ async function fixture(t: TestContext, readers?: Parameters<typeof openWriter>[4
       await w.close();
     }
   }
-  return { plan, denied, run, dueAt, hour, read: (id = "a") => viewReport(v, s, id), v, s };
+  return {
+    plan,
+    denied,
+    retry,
+    run,
+    dueAt,
+    hour,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    read: (id = "a") => viewReport(v, s, id),
+    v,
+    s,
+  };
 }
 test("Pi owns all eleven checks, draft, delivery and stable receipt", async (t) => {
   const { plan, run, read, dueAt, hour, v, s } = await fixture(t);
@@ -183,4 +207,242 @@ test("collection resumes by slot, shows gaps, caps history and never reads while
   await run(dueAt);
   assert.match((await read())?.body ?? "", /新增 30 条，更新 18 条/);
   assert.equal(reads, 9);
+});
+
+async function research(t: TestContext, synthesize?: Synthesize) {
+  const selection = {
+    appId: "example",
+    serviceId: "news",
+    stamp: "stamp",
+    tool: "guanlan_news_recent",
+    query: "",
+  } as const;
+  const readers = {
+    bind: async () => ({
+      ...selection,
+      resource: "https://example.org",
+      revision: 1,
+      compatibilityRevision: "1",
+    }),
+    collect: async (plan: Plan) => ({
+      items:
+        plan.occurrence === "empty"
+          ? []
+          : [
+              {
+                id: "one",
+                source: "news",
+                title: "首条",
+                detail: "",
+                url: null,
+                publishedAt: null,
+              },
+            ],
+      partial: true,
+    }),
+    synthesize,
+  };
+  const f = await fixture(t, readers);
+  async function save(occurrence = "a", timing: "soon" | "overnight" = "soon") {
+    return editSpace(
+      f.v,
+      f.s,
+      {
+        action: "save",
+        occurrence,
+        intervalHours: 2,
+        intent: "我的委托",
+        sourceId: null,
+        version: 0,
+        timing,
+        deadline: timing === "soon" ? null : f.dueAt,
+        outline: {
+          goal: "整理",
+          kind: "research",
+          focus: "行业",
+          question: "",
+          replies: [],
+          selection,
+          ...(occurrence === "list" ? {} : { deliverable: "brief" }),
+        },
+      },
+      () => 0,
+    );
+  }
+  async function accept(...ids: string[]) {
+    for (const id of ids) await save(id);
+    await f.run(0, async (w) => {
+      for (const id of ids) await w.confirm(id, 1, f.plan.grantId, id, true);
+    });
+  }
+  return { ...f, readers, save, accept };
+}
+
+test("only a reviewed research brief runs once after collection and exposes its body at delivery", async (t) => {
+  let calls = 0;
+  const { run, read, save, readers, v, s, plan } = await research(t);
+  await save();
+  const confirm = (w: Awaited<ReturnType<typeof openWriter>>, reviewed: boolean) =>
+    w.confirm("a", 1, plan.grantId, "fingerprint", reviewed);
+  await run(0, async (w) => {
+    await assert.rejects(confirm(w, true), Conflict);
+  });
+  readers.synthesize = async (p, findings, checks) => {
+    calls++;
+    assert.equal(p.work?.focus, "行业");
+    assert.equal(findings.length, 1);
+    assert.deepEqual(
+      checks.map((c) => c.result),
+      ["checked", "checked"],
+    );
+    return {
+      synthesis: { status: "written", references: [1], input: 30, output: 10, model: "local" },
+      body: "行业消息 [1]",
+    };
+  };
+  await run(0, async (w) => {
+    await assert.rejects(
+      w.submit(
+        { ...plan, work: { deliverable: "brief", version: 1, intent: "绕过核对" } },
+        "direct",
+      ),
+      Conflict,
+    );
+    await assert.rejects(confirm(w, false), Conflict);
+    await confirm(w, true);
+  });
+  assert.equal(await run(3000), 63000);
+  assert.equal(await run(63000), 85000);
+  assert.equal(calls, 0);
+  assert.equal(await run(85000), 120000);
+  assert.equal(calls, 1);
+  const ready = await read();
+  assert.equal(ready?.body, null);
+  assert.equal(ready?.synthesis?.status, "written");
+  assert.deepEqual(ready?.synthesis?.references, [1]);
+  readers.synthesize = undefined;
+  await run(90000, async (w) => {
+    await confirm(w, true);
+  });
+  await run(120800);
+  const delivered = await read();
+  assert.match(delivered?.body ?? "", /行业消息 \[1\][\s\S]*有 2 次未覆盖/);
+  const [item] = await overview(v, s);
+  assert.equal(item?.report?.body, undefined);
+  assert.deepEqual(item?.report?.synthesis, delivered?.synthesis);
+  assert.equal(calls, 1);
+});
+
+test("no generation for lists, paused or empty briefs, even after reopening", async (t) => {
+  let calls = 0;
+  const { run, read, accept } = await research(t, async () => {
+    calls++;
+    return { synthesis: { status: "invalid" } };
+  });
+  await accept("list", "empty", "paused");
+  await run(3000);
+  await run(5000, async (w) => {
+    await w.control("paused", "pause");
+  });
+  await run(63000);
+  assert.equal(await run(85000), 115000);
+  assert.equal((await read("list"))?.status, "scheduled");
+  assert.equal((await read("empty"))?.synthesis?.status, "empty");
+  assert.equal((await read("paused"))?.synthesis?.status, "paused");
+  await run(115000);
+  await run(120000);
+  const list = await read("list");
+  assert.equal(list?.synthesis, undefined);
+  assert.match(list?.body ?? "", /^资料采集记录/);
+  assert.equal(calls, 0);
+});
+
+test("turning generation off after acceptance preserves collection and prevents catch-up writes", async (t) => {
+  const { run, read, accept, readers } = await research(t, async () =>
+    assert.fail("unexpected model call"),
+  );
+  await accept("a");
+  await run(3000);
+  await run(63000);
+  const generate = readers.synthesize;
+  readers.synthesize = undefined;
+  await run(85000);
+  readers.synthesize = generate;
+  await run(120000);
+  const report = await read();
+  assert.equal(report?.synthesis?.status, "unavailable");
+  assert.match(report?.body ?? "", /成功读取 2 次/);
+});
+
+test("revocation after generation cancels, failed or ungrounded drafts keep only coverage", async (t) => {
+  const { run, denied, read, accept } = await research(t, async (p) => {
+    if (p.occurrence === "denied") denied.add("denied");
+    return {
+      synthesis: {
+        status: p.occurrence === "limit" ? "limit" : "written",
+        references: [p.occurrence === "invalid" ? 2 : 1],
+      },
+      body: "不可见",
+    };
+  });
+  await accept("denied", "limit", "invalid");
+  await run(63000);
+  await run(85000);
+  await run(120000);
+  const cancelled = await read("denied");
+  assert.equal(cancelled?.reason, "revoked");
+  assert.equal(cancelled?.body, null);
+  assert.equal(cancelled?.findings, undefined);
+  assert.equal(cancelled?.synthesis, undefined);
+  for (const key of ["limit", "invalid"]) {
+    const report = await read(key);
+    assert.equal(report?.synthesis?.status, key);
+    assert.equal(report?.synthesis?.references, undefined);
+    assert.match(report?.body ?? "", /成功读取 1 次/);
+    assert.doesNotMatch(report?.body ?? "", /不可见/);
+  }
+});
+
+test("overnight fallback survives a late model answer with the real gaps and preparation time", async (t) => {
+  const { run, advance, save, plan, dueAt, hour, read } = await research(
+    t,
+    async (_p, _items, checks) => {
+      assert.equal(checks.length, 6);
+      assert.equal(checks[5]?.result, "missed");
+      advance(310000);
+      return { synthesis: { status: "written", references: [1] }, body: "逾期稿" };
+    },
+  );
+  await save("a", "overnight");
+  await run(0, async (w) => {
+    await w.confirm("a", 1, plan.grantId, "a", true);
+  });
+  await run(hour);
+  await run(dueAt - 300000);
+  const report = await read();
+  assert.equal(report?.preparedAt, dueAt - 300000);
+  assert.equal(report?.deliveredAt, dueAt + 10000);
+  assert.equal(report?.synthesis?.status, "uncertain");
+  assert.match(report?.body ?? "", /计划 6 次，成功读取 1 次/);
+  assert.doesNotMatch(report?.body ?? "", /逾期稿/);
+});
+
+test("a transient post-generation grant failure cannot re-run the model or expose the unverified draft", async (t) => {
+  let calls = 0;
+  const { run, advance, accept, retry, read } = await research(t, async () => {
+    calls++;
+    advance(10000);
+    retry.add("a");
+    return { synthesis: { status: "written", references: [1] }, body: "未复核" };
+  });
+  await accept("a");
+  await run(63000);
+  assert.equal(await run(85000), 120000);
+  retry.clear();
+  await run(120000);
+  const report = await read();
+  assert.equal(report?.synthesis?.status, "uncertain");
+  assert.equal(report?.status, "delivered");
+  assert.doesNotMatch(report?.body ?? "", /未复核/);
+  assert.equal(calls, 1);
 });
