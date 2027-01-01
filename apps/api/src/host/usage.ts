@@ -1,26 +1,40 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { charges, spaces } from "../db/schema.js";
 import type { Store } from "../identity/store.js";
 
-type Attempt = { owner: string; occurrence: string; operation: string };
+export type Attempt = { owner: string; occurrence: string; operation: string };
 export class Limit extends Error {}
 export class Pending extends Error {}
+
+export type ChargeTx = Parameters<Parameters<Store["scoped"]>[1]>[0];
+export const chargePeriod = (now: number) => new Date(now + 8 * 3600000).toISOString().slice(0, 7);
+export const matchCharge = (a: Attempt) =>
+  and(
+    eq(charges.owner, a.owner),
+    eq(charges.occurrence, a.occurrence),
+    eq(charges.operation, a.operation),
+  );
+
+// Serialize competing admissions, even when the month has no rows yet.
+export async function lockCharge(tx: ChargeTx, a: Attempt) {
+  const [space] = await tx
+    .select({ id: spaces.id })
+    .from(spaces)
+    .where(eq(spaces.owner, a.owner))
+    .for("update");
+  if (!space) throw new Limit();
+  const [old] = await tx.select({ state: charges.state }).from(charges).where(matchCharge(a));
+  if (old) throw new Pending();
+}
 
 // Amounts are integer micro-yuan. An unresolved attempt keeps its entire
 // reservation. The caller must reconcile it, even after a process restart.
 export function usage(db: Store, now: () => number) {
-  const period = () => new Date(now() + 8 * 3600000).toISOString().slice(0, 7);
-  const match = (a: Attempt) =>
-    and(
-      eq(charges.owner, a.owner),
-      eq(charges.occurrence, a.occurrence),
-      eq(charges.operation, a.operation),
-    );
   async function record(a: Attempt) {
     await db.scoped(a, (tx) =>
       tx
         .insert(charges)
-        .values({ ...a, period: period(), reserved: 0, actual: 0, state: "settled" })
+        .values({ ...a, period: chargePeriod(now()), reserved: 0, actual: 0, state: "settled" })
         .onConflictDoNothing(),
     );
   }
@@ -32,16 +46,9 @@ export function usage(db: Store, now: () => number) {
       maximum > monthlyLimit
     )
       throw new Limit();
-    const month = period();
     await db.scoped(a, async (tx) => {
-      const rows = await tx
-        .select({ id: spaces.id })
-        .from(spaces)
-        .where(eq(spaces.owner, a.owner))
-        .for("update");
-      if (!rows.length) throw new Limit();
-      const [old] = await tx.select().from(charges).where(match(a));
-      if (old) throw new Pending();
+      await lockCharge(tx, a);
+      const month = chargePeriod(now());
       const [total] = await tx
         .select({
           used: sql<string>`coalesce(sum(coalesce(${charges.actual},${charges.reserved})),0)`,
@@ -60,7 +67,13 @@ export function usage(db: Store, now: () => number) {
       tx
         .update(charges)
         .set({ actual, state: "settled" })
-        .where(and(match(a), sql`(${charges.state}<>'settled' or ${charges.actual}=${actual})`))
+        .where(
+          and(
+            matchCharge(a),
+            isNull(charges.model),
+            sql`(${charges.state}<>'settled' or ${charges.actual}=${actual})`,
+          ),
+        )
         .returning({ actual: charges.actual }),
     );
     if (!rows.length) throw new Pending();
@@ -81,7 +94,7 @@ export function usage(db: Store, now: () => number) {
         tx
           .update(charges)
           .set({ state: "unknown" })
-          .where(and(match(a), eq(charges.state, "reserved"))),
+          .where(and(matchCharge(a), isNull(charges.model), eq(charges.state, "reserved"))),
       );
       throw error;
     }

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { localModel, type LanguageModel } from "@mira-cloud/omm-runtime";
+import { localModel, type LanguageModel, type Synthesize } from "@mira-cloud/omm-runtime";
 import type { Store } from "../identity/store.js";
 import { Busy } from "../host/queue.js";
-import { usage } from "../host/usage.js";
+import { modelBudget } from "../host/model-budget.js";
+import { brief } from "./brief.js";
 import { propose, type PlanInput } from "./plan.js";
 
 export function configuredModel(env: NodeJS.ProcessEnv) {
@@ -16,31 +17,45 @@ type Access = {
   excerpt: string | undefined;
   valid: (completed?: boolean) => Promise<void>;
 };
-export function planner(db: Store, model: LanguageModel, now: () => number) {
+export function planner(
+  db: Store,
+  model: LanguageModel,
+  now: () => number,
+  monthlyTokens?: number,
+) {
   const running = new Set<string>();
-  const meter = usage(db, now);
+  const meter = modelBudget(db, now, monthlyTokens);
+  const busy = (owner: string) => running.size >= 2 || running.has(owner);
   return {
     name: model.name,
+    summary: meter.summary,
+    synthesize(owner: string): Synthesize {
+      return async (plan, items, checks) => {
+        if (busy(owner)) return { synthesis: { status: "unavailable" } };
+        running.add(owner);
+        try {
+          const writer = brief(meter.wrap(owner, plan.occurrence, "brief", model), now);
+          return await writer(plan, items, checks);
+        } finally {
+          running.delete(owner);
+        }
+      };
+    },
     async generate(
       input: PlanInput,
       access: Access,
       cancel: AbortSignal,
       preview: (text: string) => void,
     ) {
-      if (running.size >= 2 || running.has(access.owner)) throw new Busy();
+      if (busy(access.owner)) throw new Busy();
       const signal = AbortSignal.any([cancel, AbortSignal.timeout(35000)]);
       const occurrence = "plan-" + randomUUID();
       running.add(access.owner);
       try {
         await access.valid();
         signal.throwIfAborted();
-        const result = await propose(model, input, access.excerpt, now(), signal, preview);
-        const { input: tokens, output } = result.usage;
-        await meter.record({
-          owner: access.owner,
-          occurrence,
-          operation: "local-plan/" + model.name + "/input/" + tokens + "/output/" + output,
-        });
+        const charged = meter.wrap(access.owner, occurrence, "plan", model);
+        const result = await propose(charged, input, access.excerpt, now(), signal, preview);
         signal.throwIfAborted();
         await access.valid(true);
         return result;

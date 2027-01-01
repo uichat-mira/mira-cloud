@@ -1,3 +1,4 @@
+import type { Synthesize } from "./synthesis.ts";
 import type { Collect, Selection } from "./collection.ts";
 import { setImmediate as tick } from "node:timers/promises";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -5,7 +6,14 @@ import { createModels } from "@earendil-works/pi-ai/models";
 import { createRegistry, defineExtension, Harness } from "@earendil-works/pi-durable";
 import { SqliteStorage } from "@earendil-works/pi-durable/storage/sqlite";
 import { NodeSqliteDatabase } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { agreements, briefingTask, type Permit, type Source } from "./briefing.ts";
+import {
+  agreements,
+  briefingTask,
+  Conflict,
+  type Permit,
+  type Plan,
+  type Source,
+} from "./briefing.ts";
 import { readReport } from "./delivery.ts";
 import type { Space, Volume } from "./view.ts";
 import { exclusive } from "./view.ts";
@@ -16,11 +24,15 @@ export async function openWriter(
   s: Space,
   permit: Permit,
   now: () => number = Date.now,
-  readers?: { bind: (choice: Selection) => Promise<Source>; collect: Collect },
+  readers?: {
+    bind: (choice: Selection) => Promise<Source>;
+    collect: Collect;
+    synthesize?: Synthesize | undefined;
+  },
 ) {
   const raw = await exclusive(v, s);
   const db = new NodeSqliteDatabase(raw);
-  const task = briefingTask(permit, readers?.collect);
+  const task = briefingTask(permit, readers?.collect, readers?.synthesize);
   let harness: Harness | undefined;
   let failed = false;
   let change = 0;
@@ -48,7 +60,12 @@ export async function openWriter(
     harness = h;
     const commands = await agreements(h, task, now);
     return {
-      ...commands,
+      control: commands.control,
+      async submit(plan: Plan, fingerprint: string) {
+        // Generated work must be bound to the reviewed, saved version below.
+        if (plan.work?.deliverable) throw new Conflict();
+        return commands.submit(plan, fingerprint);
+      },
       async confirm(
         id: string,
         version: number,
@@ -56,12 +73,23 @@ export async function openWriter(
         fingerprint: string,
         reviewed = false,
       ) {
-        const plan = await confirmPlan(raw, h, id, version, grantId, now, reviewed, readers?.bind);
+        const plan = await confirmPlan(
+          raw,
+          h,
+          id,
+          version,
+          grantId,
+          now,
+          reviewed,
+          readers?.bind,
+          !!readers?.synthesize,
+        );
         return commands.submit(plan, fingerprint);
       },
       read: (key: string) => readReport(h, key),
       async drain() {
-        const deadline = Date.now() + 30000;
+        // A local draft can add one bounded model call to the collection and grant checks.
+        const deadline = Date.now() + (readers?.synthesize ? 50000 : 30000);
         for (;;) {
           if (failed || Date.now() >= deadline) throw new Error("Space did not settle");
           const before = change;

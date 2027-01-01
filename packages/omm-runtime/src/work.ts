@@ -12,11 +12,15 @@ export type Outline = {
   question: string;
   replies: string[];
   selection?: Selection | undefined;
+  deliverable?: "brief" | undefined;
 };
 function decode(value: unknown): Outline | null {
   if (value == null) return null;
   if (typeof value !== "string") throw new Error("Invalid outline");
-  const data: unknown = JSON.parse(value);
+  return parseOutline(JSON.parse(value));
+}
+
+function parseOutline(data: unknown): Outline {
   if (
     !data ||
     typeof data !== "object" ||
@@ -42,9 +46,26 @@ function decode(value: unknown): Outline | null {
     !replies.every((x) => typeof x === "string")
   )
     throw new Error("Invalid plan");
-  if ("selection" in data) {
+  if (
+    "deliverable" in data &&
+    data.deliverable !== undefined &&
+    (data.deliverable !== "brief" ||
+      kind !== "research" ||
+      !("selection" in data) ||
+      !data.selection)
+  )
+    throw new Conflict("Invalid deliverable");
+  if ("selection" in data && data.selection !== undefined) {
     if (!isSelection(data.selection)) throw new Error("Invalid source");
-    return { goal, kind, focus, question, replies, selection: data.selection };
+    return {
+      goal,
+      kind,
+      focus,
+      question,
+      replies,
+      selection: data.selection,
+      ...("deliverable" in data && data.deliverable === "brief" ? { deliverable: "brief" } : {}),
+    };
   }
   return { goal, kind, focus, question, replies };
 }
@@ -150,7 +171,8 @@ export async function editSpace(v: Volume, s: Space, edit: Edit, now: () => numb
     if (report) throw new Conflict();
     const old = revisions(db, occurrence)[0];
     const { intent, timing, intervalHours, deadline, sourceId, version } = edit;
-    const serialized = JSON.stringify(edit.outline ?? null);
+    // Normalize field order for retried saves, including the optional deliverable.
+    const serialized = JSON.stringify(edit.outline ? parseOutline(edit.outline) : null);
     if (old && Boolean(old.outline) !== Boolean(edit.outline)) throw new Conflict();
     if (
       old &&
@@ -203,6 +225,7 @@ export async function confirmPlan(
   now: () => number,
   reviewed = false,
   bind?: (choice: Selection) => Promise<Source>,
+  canSynthesize = false,
 ): Promise<Plan> {
   const draft = revisions(db, occurrence)[0];
   if (!draft || draft.version !== version) throw new Conflict();
@@ -223,8 +246,9 @@ export async function confirmPlan(
       ))
   )
     throw new Conflict();
-  const source = choice && bind ? await bind(choice) : null;
   const prior = await readReport(h, occurrence);
+  if (outline?.deliverable && !canSynthesize && !prior) throw new Conflict();
+  const source = choice && bind ? await bind(choice) : null;
   const dueAt = prior?.dueAt ?? draft.deadline ?? now() + 120000;
   const { timing } = draft;
   const intent = outline?.goal ?? draft.intent;
@@ -234,7 +258,12 @@ export async function confirmPlan(
     source,
     ...(choice ? { selection: choice } : {}),
     dueAt,
-    work: { version, intent, intervalHours: draft.intervalHours },
+    work: {
+      version,
+      intent,
+      intervalHours: draft.intervalHours,
+      ...(outline?.deliverable ? { deliverable: outline.deliverable, focus: outline.focus } : {}),
+    },
     content: choice
       ? { kind: "collection", short: timing === "soon" }
       : timing === "overnight"

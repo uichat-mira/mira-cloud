@@ -16,6 +16,7 @@ const examples = [
 const unchecked = [false, false, false];
 type Props = ComposeProps & {
   collecting?: boolean;
+  briefing?: boolean;
   model: string | undefined;
   manual: (text: string) => void;
 };
@@ -27,6 +28,7 @@ export function Planner({
   authorize,
   manual,
   collecting,
+  briefing = false,
   model,
 }: Props) {
   const initial = draft?.outline
@@ -42,9 +44,11 @@ export function Planner({
   const [current, setCurrent] = useState<Candidate | undefined>(initial);
   const [proposal, setProposal] = useState<Candidate>();
   const [reply, setReply] = useState("");
-  const [checking, reviewing] = useState(
-    Boolean(review && initial && (!initial.outline.selection || collecting) && !blocked(initial)),
-  );
+  const canReview = (p: Candidate) =>
+    !blocked(p) &&
+    (!p.outline.selection || collecting) &&
+    (p.outline.deliverable !== "brief" || briefing);
+  const [checking, reviewing] = useState(Boolean(review && initial && canReview(initial)));
   const [checked, mark] = useState(unchecked);
   const [busy, working] = useState(false);
   const [preview, show] = useState<string>();
@@ -119,14 +123,16 @@ export function Planner({
         },
       );
       signal.throwIfAborted();
+      const next: Candidate = result.plan;
       if (current) {
-        if (current.outline.selection && result.plan.outline.kind === "research") {
-          result.plan.outline.selection = current.outline.selection;
-          if (current.timing === "overnight" && current.deadline === result.plan.deadline)
-            result.plan.timing = "overnight";
+        if (current.outline.selection && next.outline.kind === "research") {
+          next.outline.selection = current.outline.selection;
+          if (current.outline.deliverable) next.outline.deliverable = current.outline.deliverable;
+          if (current.timing === "overnight" && current.deadline === next.deadline)
+            next.timing = "overnight";
         }
-        setProposal(result.plan);
-      } else change(result.plan);
+        setProposal(next);
+      } else change(next);
       measured(result.usage);
     } catch (e) {
       if (!ctl.signal.aborted) fail(signal.aborted ? "整理超时，原稿保留。" : message(e));
@@ -140,7 +146,7 @@ export function Planner({
   async function persist(action: "save" | "review" | "send") {
     if (!current || busy || generating || proposal || !current.outline.goal.trim() || reply.trim())
       return;
-    if (action !== "save" && blocked(current)) return;
+    if (action !== "save" && !canReview(current)) return;
     if (action === "send" && !checked.every(Boolean)) return;
     fail("");
     working(true);
@@ -249,9 +255,7 @@ export function Planner({
               </Button>
             ) : (
               <Button
-                disabled={
-                  !canSave || blocked(current) || (!!current.outline.selection && !collecting)
-                }
+                disabled={!canSave || !canReview(current)}
                 onClick={() => void persist("review")}
               >
                 核对安排
@@ -311,7 +315,9 @@ export function Planner({
           </div>
           <small>
             {collecting
-              ? "可用已授权服务只读采集。当前交付资料清单，不生成分析报告，不外发。"
+              ? briefing
+                ? "可从已授权服务只读采集。选好来源后，可选资料清单或由本机模型生成晨报。"
+                : "可用已授权服务只读采集。当前交付资料清单，不生成分析报告，不外发。"
               : "本机模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
           </small>
         </>
@@ -351,7 +357,7 @@ export function Planner({
             <fieldset disabled={busy}>
               <PlanTerms plan={current} change={change} />
               {collecting && current.outline.kind === "research" && (
-                <SourcePicker api={api} plan={current} change={change} />
+                <SourcePicker briefing={briefing} api={api} plan={current} change={change} />
               )}
               {current.outline.replies.length < 5 && model && (
                 <label className="plan-clarify">

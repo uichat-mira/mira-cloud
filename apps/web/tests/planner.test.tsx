@@ -40,6 +40,7 @@ function open(...responses: Response[]) {
       api={client("session", vi.fn())}
       hosted
       collecting
+      briefing
       close={close}
       authorize={vi.fn()}
       model="local"
@@ -168,11 +169,61 @@ it("keeps discovery separate from acceptance and saves only the selected reader 
   await click("采用 · 近期新闻 · example-news");
   await user.type(screen.getByLabelText("筛选词（可选）"), "开源");
   expect(requests.slice(1)).toEqual([null, target]);
+  expect(btn("资料清单")).toHaveAttribute("aria-pressed", "true");
   await click("核对安排");
   await screen.findByText("确认并交代");
   expect(requests.at(-1)).toMatchObject({
     action: "save",
     outline: { selection: { ...target, tool: "guanlan_news_recent", query: "开源" } },
   });
+  expect(requests.at(-1)).not.toHaveProperty("outline.deliverable");
   expect(btn("确认并交代").hasAttribute("disabled")).toBe(true);
+});
+
+it("keeps a user's explicit brief through research edits and removes it when switching back", async () => {
+  const plan: Candidate = { ...note, outline: { ...note.outline, kind: "research", goal: "晨报" } };
+  const target = { appId: "example-mail", serviceId: "mail" };
+  const { click, user, requests } = open(
+    stream(plan),
+    Response.json({
+      services: [{ ...target, name: "狐邮", appName: "邮件", status: "available" }],
+    }),
+    Response.json({ stamp: "b".repeat(64), tools: ["whoyou_mail_search"] }),
+    stream({ ...plan, outline: { ...plan.outline, replies: ["项目"] } }),
+  );
+  await click("试收资料");
+  await click("让 Mira 整理");
+  await screen.findByText("选择已授权的服务");
+  expect(screen.queryByRole("button", { name: "生成晨报" })).toBeNull();
+  await click("选择已授权的服务");
+  await click("狐邮 · example-mail");
+  await click("采用 · 收件箱主题 · example-mail");
+  await click("生成晨报");
+  await user.type(screen.getByPlaceholderText("补充一句，或直接修改上方安排"), "项目");
+  await click("根据补充修订");
+  await click("采用修订");
+  expect(btn("生成晨报")).toHaveAttribute("aria-pressed", "true");
+  await click("核对安排");
+  expect(
+    await screen.findByText(/最多调用一次本机模型.*无法成稿时交付资料清单/),
+  ).toBeInTheDocument();
+  expect(requests.at(-1)).toMatchObject({ outline: { deliverable: "brief", selection: target } });
+  await click("返回修改");
+  await click("资料清单");
+  await click("保存草稿");
+  expect(requests.at(-1)).not.toHaveProperty("outline.deliverable");
+});
+
+it("rejects a model-proposed brief and explains a budget refusal", async () => {
+  const { click, requests } = open(
+    stream({ ...note, outline: { ...note.outline, kind: "research", deliverable: "brief" } }),
+    new Response(JSON.stringify({ event: "error", code: "limit" }) + "\n"),
+  );
+  await click("试收资料");
+  await click("让 Mira 整理");
+  await screen.findByText(/暂时无法确认结果/);
+  expect(screen.queryByText("核对安排")).toBeNull();
+  await click("让 Mira 整理");
+  expect(await screen.findByText(/本月可用模型额度不足/)).toBeInTheDocument();
+  expect(requests).toHaveLength(2);
 });

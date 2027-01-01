@@ -43,6 +43,13 @@
       "when": 1798703601505,
       "tag": "0005_host_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798761923424,
+      "tag": "0006_model_budget",
+      "breakpoints": true
     }
   ]
 }

@@ -127,6 +127,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
             editor={editor}
             model={account.planner}
             collecting={!!account.collecting}
+            briefing={account.briefing === true}
             api={api}
             hosted={hosted}
             close={close}

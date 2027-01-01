@@ -11,6 +11,7 @@ import {
   viewReport,
   type Permit,
   type Source,
+  type Synthesize,
 } from "@mira-cloud/omm-runtime";
 import { terminals } from "../db/schema.js";
 import { hosting } from "../identity/hosting.js";
@@ -32,6 +33,8 @@ export type HostOptions = {
   now?: () => number;
   intervalMs?: number;
   serviceFetch?: McpFetch;
+  monthlyTokens?: number;
+  synthesize?: (owner: string) => Synthesize;
 };
 type Writer = Awaited<ReturnType<typeof openWriter>>;
 type Result = { occurrence: string };
@@ -215,6 +218,7 @@ export function spaceHost(
         now,
         send
           ? {
+              synthesize: options.synthesize?.(owner),
               bind: async (choice) => {
                 const resolved = await resolve(grant, choice, choice.stamp);
                 if (!resolved) throw new Changed();

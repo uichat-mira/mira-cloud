@@ -47,11 +47,15 @@ export type Batch = {
 
 // Short runs demonstrate two independent wakes. Normal runs use the same
 // 22:00–08:00 slots as the overnight host, including gaps and pauses.
-export function windows(due: number, short: boolean, interval: number) {
+export function windows(due: number, short: boolean, interval: number, brief = false) {
   const times = short
     ? [due - 117000, due - 57000]
     : Array.from({ length: 10 / interval + 1 }, (_, i) => due - (11 - i * interval) * 3600000);
-  return { times, tolerance: short ? 50000 : 300000, prepare: due - (short ? 5000 : 300000) };
+  return {
+    times,
+    tolerance: short ? 50000 : 300000,
+    prepare: due - (short ? (brief ? 35000 : 5000) : 300000),
+  };
 }
 
 export function mergeEvidence(
