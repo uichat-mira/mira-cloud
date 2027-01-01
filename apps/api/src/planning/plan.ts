@@ -19,6 +19,7 @@ const category = z.enum(["note", "night", "research", "external", "unclear"]);
 export const requestPlan = z
   .strictObject({
     intent: text,
+    modelRevision: z.int().nonnegative().optional(),
     previous: z
       .strictObject({ goal: sentence, focus: sentence, kind: category, ...timeFields })
       .refine(consistent)

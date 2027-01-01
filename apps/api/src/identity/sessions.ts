@@ -1,3 +1,4 @@
+import type { ModelCenter } from "../models/center.js";
 import { inspect, exact, stamp } from "../sources/mcp.js";
 import type { McpFetch } from "@earendil-works/pi-mcp";
 import type { Edit } from "@mira-cloud/omm-runtime";
@@ -191,12 +192,14 @@ export function sessions(
     });
     if (old) await api.revoke(hosted.unpack(old));
   }
-  async function account(slot: string) {
+  async function account(slot: string, describe?: ModelCenter["describe"]) {
     const { t, owner, binding } = await authenticate(slot);
     const hosting = await hosted.status(owner);
+    const models = await describe?.(owner);
     await check(slot, binding);
     return {
       ...(host ? (config.admission ? { privateHost: true } : { isolatedHost: true }) : {}),
+      ...models,
       subject: t.subject,
       epoch: digest(binding),
       expiresAt: t.expiresAt,
@@ -250,6 +253,8 @@ export function sessions(
     }
     return {
       owner,
+      slot,
+      binding,
       excerpt,
       valid: async (completed = false) => {
         if (completed) await api.verify(t);

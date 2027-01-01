@@ -31,11 +31,12 @@ function clean(value: string, length: number) {
     .join("");
 }
 
-function material(plan: Plan, findings: readonly Finding[]) {
+function material(plan: Plan, findings: readonly Finding[], context?: number) {
   // Updates supersede older versions. References still address the full receipt.
   const latest = new Map(findings.map((item, i) => [item.id, i]));
   const facts = [];
-  let remaining = 2100;
+  // Leave room for the instructions, goal, focus and structured result.
+  let remaining = context === undefined ? 2100 : Math.min(8192, Math.max(512, context - 2048));
   // Preserve provider priority within a batch, newest observations first.
   const indices = [...latest.values()].sort(
     (a, b) => findings[b]!.observedAt - findings[a]!.observedAt || a - b,
@@ -73,9 +74,9 @@ function grounded(summary: string, source: string) {
   return Array.from(terms).some((m) => m[1] && source.includes(m[1]));
 }
 
-export function brief(model: LanguageModel, now: () => number): Synthesize {
+export function brief(model: LanguageModel, now: () => number, context?: number): Synthesize {
   return async (plan, findings) => {
-    const facts = material(plan, findings);
+    const facts = material(plan, findings, context);
     if (!facts.length) return { synthesis: { status: "empty" } };
     const ms = Math.min(20000, plan.dueAt - now());
     if (ms <= 0) return { synthesis: { status: "unavailable" } };

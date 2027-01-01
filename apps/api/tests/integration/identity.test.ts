@@ -1,3 +1,4 @@
+import { modelFixture } from "./model-fixture.js";
 import { newsFixture } from "./source-fixture.js";
 import { usage, Limit, Pending } from "../../src/host/usage.js";
 import { wakeIndex, Lost } from "../../src/host/queue.js";
@@ -16,6 +17,7 @@ import { createApp } from "../../src/app.js";
 import { createDbContext } from "../../src/db/client.js";
 import { browsers, spaces, terminals } from "../../src/db/schema.js";
 import {
+  Changed,
   configuration,
   DeploymentRejected,
   digest,
@@ -54,8 +56,16 @@ const clock = () => now;
 const cfg = configuration(env);
 const db = store(ctx.db, cfg);
 const owner = (subject: string) => ownerOf({ issuer: "mira:cloud-auth", subject });
-const accounts = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()] as const;
-const [alice, bob, carol, dave, ellen] = accounts;
+const accounts = [
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+  randomUUID(),
+] as const;
+const [alice, bob, carol, dave, ellen, author, neighbor] = accounts;
 const active = new Map<string, Tokens>();
 const codes = new Map<string, Tokens>();
 const refreshed = new Set<string>();
@@ -193,7 +203,9 @@ beforeAll(async () => {
   await admin.pool.query(
     "GRANT SELECT,INSERT,UPDATE,DELETE ON omm_spaces,omm_terminals,omm_browsers TO " + role,
   );
-  await admin.pool.query("GRANT SELECT,INSERT,UPDATE ON omm_wakes,omm_charges TO " + role);
+  await admin.pool.query(
+    "GRANT SELECT,INSERT,UPDATE ON omm_wakes,omm_charges,omm_model_settings TO " + role,
+  );
   await admin.pool.query("GRANT SELECT ON omm_host_inventory TO " + role);
   const id = await identity(
     ctx.db,
@@ -213,8 +225,10 @@ afterAll(async () => {
   if (env.OMM_SPACE_ROOT !== "/") await rm(env.OMM_SPACE_ROOT, { recursive: true });
   await admin.pool.query("DELETE FROM omm_browsers WHERE slot=ANY($1)", [[...slots]]);
   await admin.pool.query("DELETE FROM omm_wakes WHERE node=$1", [cfg.disk.node]);
-  await admin.pool.query("REVOKE ALL ON omm_wakes,omm_charges,omm_host_inventory FROM " + role);
-  for (const table of ["omm_charges", "omm_terminals", "omm_spaces"])
+  await admin.pool.query(
+    "REVOKE ALL ON omm_wakes,omm_charges,omm_model_settings,omm_host_inventory FROM " + role,
+  );
+  for (const table of ["omm_model_settings", "omm_charges", "omm_terminals", "omm_spaces"])
     await admin.pool.query("DELETE FROM " + table + " WHERE owner=ANY($1)", [accounts.map(owner)]);
   await admin.pool.query("REVOKE ALL ON omm_spaces,omm_terminals,omm_browsers FROM " + role);
   await admin.pool.query("DROP ROLE " + role);
@@ -1131,6 +1145,86 @@ it("returns an actionable budget error without invoking the model or changing th
     expect(await (await a.call("desk")).json()).toEqual(before);
   } finally {
     await capped.host?.close();
+  }
+});
+
+it("scopes encrypted model connections, meters probes once and fences a changed writer", async () => {
+  const upstream = await modelFixture();
+  const { baseUrl, apiKey, requests } = upstream;
+  const bundle = await identity(ctx.db, cfg, send, clock, {}, undefined, undefined, [baseUrl]);
+  try {
+    const client = createApp({ identity: bundle });
+    const a = browser(client),
+      b = browser(client);
+    const { owner: account } = await a.login(author);
+    await b.login(neighbor);
+    expect((await a.call("models", "POST", "https://foreign.example")).status).toBe(403);
+    const id = randomUUID();
+    const model = { id: upstream.model, context: 4096, output: 512, inputPrice: 1, outputPrice: 2 };
+    const provider = { id, name: "loopback", baseUrl, models: [model] };
+    const choice = { providerId: id, modelId: model.id };
+    const body = {
+      revision: 0,
+      providers: [{ ...provider, apiKey }],
+      roles: { default: choice, light: null, deep: null },
+      routes: { plan: "default", brief: "default" },
+      tokenLimit: 10000,
+      moneyLimit: 100000,
+      allowPlanning: true,
+      allowBriefing: true,
+    };
+    const writes = await Promise.all([a.post(body, "models"), a.post(body, "models")]);
+    expect(writes.map((r) => r.status).sort()).toEqual([200, 409]);
+    const read = await a.call("models");
+    expect(read.headers.get("cache-control")).toContain("no-store");
+    const view = await read.json();
+    expect(view).toMatchObject({ revision: 1, providers: [{ id, hasApiKey: true }] });
+    expect(
+      JSON.stringify([view, ...(await Promise.all(writes.map((r) => r.json())))]),
+    ).not.toContain(apiKey);
+    const encrypted = await admin.pool.query(
+      "SELECT sealed FROM omm_model_settings WHERE owner=$1",
+      [account],
+    );
+    expect(encrypted.rowCount).toBe(1);
+    expect(JSON.stringify(encrypted.rows)).not.toContain(apiKey);
+    expect(await (await b.call("models")).json()).toMatchObject({ revision: 0, providers: [] });
+    expect((await b.post({ ...body, providers: [provider] }, "models")).status).toBe(400);
+    const selection = { revision: 1, providerId: id };
+    expect((await b.post(selection, "models/discover")).status).toBe(409);
+    expect(requests).toEqual([]);
+    expect(await (await a.post(selection, "models/discover")).json()).toEqual({
+      models: [{ id: model.id, context: 4096 }],
+    });
+    const probe = { ...selection, ...choice, requestId: randomUUID() };
+    expect(await (await a.post(probe, "models/probe")).json()).toMatchObject({
+      ok: true,
+      usage: { calls: 1, used: 31, held: 0, spent: 37 },
+    });
+    expect((await a.post(probe, "models/probe")).status).toBe(409);
+    expect(await (await b.call("usage")).json()).toMatchObject({ calls: 0, spent: 0 });
+    const center = bundle.center!;
+    const binding = await center.bindBrief(account, 1);
+    const budget = { ...body, revision: 1, moneyLimit: 0, providers: [provider] };
+    expect((await a.post(budget, "models")).status).toBe(200);
+    expect(await center.bindBrief(account, 2)).toBe(binding);
+    expect(
+      (await a.post({ ...probe, revision: 2, requestId: randomUUID() }, "models/probe")).status,
+    ).toBe(429);
+    const changed = { ...body, revision: 2, providers: [{ ...provider, apiKey: random() }] };
+    expect((await a.post(changed, "models")).status).toBe(200);
+    await expect(
+      center.resolve(account, "old", { scene: "brief", binding }),
+    ).rejects.toBeInstanceOf(Changed);
+    const stale = await a.post(
+      { intent: "明早写一份简报", sourceId: null, replies: [], modelRevision: 1 },
+      "plans",
+    );
+    expect(await stale.text()).toContain('"event":"error"');
+    expect(requests).toEqual(["/v1/models", "/v1/chat/completions"]);
+  } finally {
+    upstream.close();
+    await bundle.host?.close();
   }
 });
 

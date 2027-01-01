@@ -72,9 +72,12 @@ export OMM_VOLUME OMM_PULL_SHA256="${rows[3]}"
 cd "$source_dir"
 export OMM_REHEARSAL=off
 if [[ "$mode" == rehearse ]]; then export OMM_REHEARSAL=on; fi
-docker compose -p mira-cloud --profile migration -f deploy/mira-cloud/compose.yaml \
-  -f deploy/mira-cloud/compose.private.yaml -f deploy/mira-cloud/compose.offsite.yaml \
-  config --format json > "$bundle/next.json"
+layers=(-f deploy/mira-cloud/compose.yaml -f deploy/mira-cloud/compose.private.yaml
+        -f deploy/mira-cloud/compose.offsite.yaml)
+if [[ "$mode" == private ]]; then
+  layers+=(-f deploy/mira-cloud/compose.mira-ai.yaml)
+fi
+docker compose -p mira-cloud --profile migration "${layers[@]}" config --format json > "$bundle/next.json"
 docker run --rm -i --network none --read-only --user 0:0 --entrypoint node \
   -v "$source_dir/scripts/omm-host:/check:ro" \
   -v "$private:$private:ro" -v "$secrets:$secrets:ro" \

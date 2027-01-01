@@ -95,7 +95,7 @@ if test -n "$old_release"; then
     MIRA_CLOUD_SHA="$old_release" docker compose -p mira-cloud \
       -f "$old_compose" exec -T postgres \
       pg_dump -U mira_cloud -d mira_cloud --exclude-table-data=public.omm_browsers \
-        --exclude-table-data=public.omm_terminals | gzip -1 > "$backup/db-before.sql.gz"
+        --exclude-table-data=public.omm_terminals --exclude-table-data=public.omm_model_settings | gzip -1 > "$backup/db-before.sql.gz"
     test -s "$backup/db-before.sql.gz"
     gzip -t "$backup/db-before.sql.gz"
     echo 'TX_PREUPGRADE_LOGICAL_DB_BACKUP=PASS'
@@ -182,6 +182,11 @@ if [[ "$mode" != public ]]; then
   [[ "$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' \
     http://127.0.0.1:34170/api/v1/session)" == 401 ]]
   echo TX_PRIVATE_API_SESSION_GUARD=PASS
+fi
+if [[ "$mode" == private ]]; then
+  [[ "$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' \
+    http://127.0.0.1:34170/api/v1/models)" == 401 ]]
+  echo TX_PRIVATE_MODEL_GUARD=PASS
 fi
 echo 'TX_DOCKER_API_AND_POSTGRESQL_READY=PASS'
 

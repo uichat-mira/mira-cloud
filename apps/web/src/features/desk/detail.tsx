@@ -32,7 +32,7 @@ type Props = {
 const synthesisLabels = {
   written: "已生成晨报，可按正文编号核对下方资料。",
   empty: "没有可用于撰写的资料，已整理清单。",
-  unavailable: "自托管模型未能按时完成，已整理清单。",
+  unavailable: "模型未能按时完成，已整理清单。",
   limit: "本月可用模型额度不足，已整理清单。",
   uncertain: "上次写稿结果无法确认，未重复调用，已整理清单。",
   invalid: "晨报内容或引用未通过核对，已整理清单。",
@@ -96,8 +96,7 @@ function Artifact({ item, api, refresh, compose }: Props) {
           <p>{synthesisLabels[synthesis.status]}</p>
           {synthesis.input !== undefined && synthesis.output !== undefined && (
             <small className="plan-usage">
-              自托管模型 · {synthesis.model} · 输入 {synthesis.input} / 输出 {synthesis.output}{" "}
-              tokens
+              模型 · {synthesis.model} · 输入 {synthesis.input} / 输出 {synthesis.output} tokens
             </small>
           )}
         </div>
@@ -228,7 +227,7 @@ export function WorkDetail(props: Props) {
             </p>
             <p>
               {item.outline
-                ? limits({ ...item, outline: item.outline })
+                ? limits({ ...item, outline: item.outline }, "确认时的晨报模型")
                 : night
                   ? "前一晚 22:00 至 08:00，" +
                     rhythm(item.intervalHours) +

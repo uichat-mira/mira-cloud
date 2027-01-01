@@ -33,6 +33,7 @@ export type Plan = {
     intervalHours?: 1 | 2;
     focus?: string;
     deliverable?: "brief";
+    modelBinding?: string;
   };
   // A deposited private receipt can be delivered without any generator.
   content:

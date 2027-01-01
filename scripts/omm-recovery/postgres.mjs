@@ -19,7 +19,7 @@ const catalog = `jsonb_build_object(
   'spaces', (SELECT jsonb_agg(s ORDER BY id) FROM public.omm_spaces s),
   'wakes', (SELECT coalesce(jsonb_agg(w ORDER BY space_id), '[]') FROM public.omm_wakes w),
   'protected', (SELECT count(*) FROM pg_class WHERE relnamespace='public'::regnamespace
-    AND relname IN ('omm_spaces','omm_wakes','omm_charges','omm_browsers','omm_terminals')
+    AND relname IN ('omm_spaces','omm_wakes','omm_charges','omm_browsers','omm_terminals','omm_model_settings')
     AND relrowsecurity AND relforcerowsecurity),
   'charges', (SELECT count(*) FROM public.omm_charges),
   'migrations', (SELECT jsonb_agg(hash ORDER BY id) FROM drizzle.__drizzle_migrations)
@@ -28,11 +28,12 @@ const snapshot = `
   BEGIN;
   ${preflight}
   LOCK TABLE public.omm_spaces, public.omm_wakes, public.omm_charges, public.omm_terminals,
-    public.omm_browsers, public.task_metadata, drizzle.__drizzle_migrations IN SHARE MODE NOWAIT;
+    public.omm_browsers, public.omm_model_settings, public.task_metadata,
+    drizzle.__drizzle_migrations IN SHARE MODE NOWAIT;
   DO $$ BEGIN
     IF EXISTS (SELECT 1 FROM pg_tables WHERE schemaname IN ('public','drizzle')
        AND (schemaname||'.'||tablename) NOT IN ('public.omm_spaces','public.omm_wakes',
-       'public.omm_charges','public.omm_terminals','public.omm_browsers','public.task_metadata',
+       'public.omm_charges','public.omm_terminals','public.omm_browsers','public.omm_model_settings','public.task_metadata',
        'drizzle.__drizzle_migrations'))
     THEN RAISE EXCEPTION 'Unexpected table'; END IF;
   END $$;
@@ -52,12 +53,20 @@ const blank = `
   END $$;
 `;
 function quarantine(expected) {
+  // A 06 archive has exactly five protected tables and no model settings table.
+  // A 07 archive must contain the extra table with no credential-bearing rows.
+  if (![5, 6].includes(expected.protected)) throw new Error("Invalid recovery inventory");
+  const hasSettings =
+    expected.protected === 5
+      ? "to_regclass('public.omm_model_settings') IS NOT NULL"
+      : "EXISTS (SELECT 1 FROM public.omm_model_settings)";
   const hex = Buffer.from(JSON.stringify(expected)).toString("hex");
   return `
     SET LOCAL timezone='UTC';
     SET LOCAL row_security=off;
     DO $$ BEGIN
       IF EXISTS (SELECT 1 FROM public.omm_terminals) OR EXISTS (SELECT 1 FROM public.omm_browsers)
+        OR ${hasSettings}
         OR ${catalog} IS DISTINCT FROM convert_from(decode('${hex}','hex'),'UTF8')::jsonb
       THEN RAISE EXCEPTION 'Invalid restored inventory'; END IF;
     END $$;
@@ -107,7 +116,7 @@ export function postgres(env) {
         createInterface({ input: child.stdout }).on("line", (line) => {
           try {
             const inventory = JSON.parse(line);
-            if (inventory.protected !== 5) throw new Error("Offline inventory unavailable");
+            if (inventory.protected !== 6) throw new Error("Offline inventory unavailable");
             const dump = run("pg_dump", [
               "-w",
               "-Fc",
@@ -116,6 +125,7 @@ export function postgres(env) {
               "--schema=drizzle",
               "--exclude-table-data=public.omm_terminals",
               "--exclude-table-data=public.omm_browsers",
+              "--exclude-table-data=public.omm_model_settings",
             ]);
             // Reject an unreadable dump or SQL exceeding our restore buffer
             // before publishing the archive.

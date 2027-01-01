@@ -14,13 +14,13 @@
 
 备份和恢复都应从数据库内网执行。在 [Compose 部署](../../deploy/mira-cloud/compose.yaml)中，使用仅接入同一 internal 网络的受控维护环境，设置 `PGHOST=postgres` 和 `PGPORT=5432`，只挂载所需的卷、归档与受保护的密钥。不要向主机或公网发布数据库端口。私有 API 固定访问 `mira_cloud` 库，替代集群需以该名称创建空白目标库，避免在原运行集群中覆盖同名库。
 
-在仓库根运行[离线命令](../../scripts/omm-recovery/cli.mjs)。`SOURCE_DB` 指向完成 0006 迁移的隔离库，`SPACE_ROOT` 指向现有卷。
+在仓库根运行[离线命令](../../scripts/omm-recovery/cli.mjs)。`SOURCE_DB` 指向完成 0008 迁移的隔离库，`SPACE_ROOT` 指向现有卷。
 
 ```sh
 OMM_OFFLINE=1 PGDATABASE="$SOURCE_DB" node scripts/omm-recovery/cli.mjs backup "$ARCHIVE" "$SPACE_ROOT" "$KEY_FILE"
 ```
 
-- [PostgreSQL 快照](../../scripts/omm-recovery/postgres.mjs)覆盖专用库的 public 和 drizzle，包括任务元数据、空间归属、原始唤醒索引、用量及迁移记录。保留凭据表结构，排除 `omm_terminals`、`omm_browsers` 的全部行。发现未纳入契约的新表须重新评估。转储不携带原有授权 ACL。
+- [PostgreSQL 快照](../../scripts/omm-recovery/postgres.mjs)覆盖专用库的 public 和 drizzle，包括任务元数据、空间归属、原始唤醒索引、用量及迁移记录。保留凭据表结构，排除 `omm_terminals`、`omm_browsers`、`omm_model_settings` 的全部行。保留历史费用和用量，恢复后需重新设置模型连接、额度和场景权限。发现未纳入契约的新表须重新评估。转储不携带原有授权 ACL。
 - [空间校验](../../scripts/omm-recovery/volume.mjs)要求所有归属已激活、同一节点和卷、注册与唤醒逐项一致，核对 `.omm-volume`、每份 `omm_space_identity` 和 SQLite 完整性。读事务序列化包含已提交 WAL 页面，禁止直接复制活动库文件。不能遗漏未登记空间或用空库补位。
 - 允许卷内可选的 `attachments/<空间 UUID>/<版本相对路径>`。每个普通文件单独记录相对路径、长度和 SHA-256。拒绝未知空间、越界路径、软硬链接和超过 12 层的相对路径。未开放业务附件上传，演练使用合成附件。
 - [归档](../../scripts/omm-recovery/archive.mjs)仅写入密文。各文件使用 AES-256-GCM、独立随机 12 字节 IV 和 16 字节认证标签，附加认证数据绑定格式、代次和序号。最后写入加密清单 `manifest.gcm`。记录成功输出的代次、时间、文件和空间计数，独立保存对应密钥引用。完整旧归档也能通过认证，恢复前须与外部记录核对预期代次。
@@ -48,15 +48,15 @@ bash scripts/omm-recovery/host-backup.sh "$sha"
 OMM_OFFLINE=1 PGDATABASE="$EMPTY_DB" node scripts/omm-recovery/cli.mjs restore "$ARCHIVE" "$NEW_SPACE_ROOT" "$KEY_FILE"
 ```
 
-新卷逐文件认证并检查归属和内容，随后在一个 PostgreSQL 事务内导入、核对完整的原始归属和唤醒记录、迁移历史、计费行数以及两张凭据表为空。事务提交前清空唤醒索引，取消空间注册，更新托管代次。命令不会打开 Pi 执行器，也不会签发新会话。原始任务和检查点保留在私人 SQLite。归档内的唤醒时间只供核验。
+新卷逐文件认证并检查归属和内容，随后在一个 PostgreSQL 事务内导入、核对完整的原始归属和唤醒记录、迁移历史、计费行数以及三张凭据表为空。旧版 06 归档只含两张凭据表，核验时要求模型设置表不存在。事务提交前清空唤醒索引，取消空间注册，更新托管代次。命令不会打开 Pi 执行器，也不会签发新会话。原始任务和检查点保留在私人 SQLite。归档内的唤醒时间只供核验。
 
 文件系统和数据库不能联合提交。任何失败、断电、丢失响应或代次不符都应隔离目标库与新卷，核查状态并另选空白目标重试。禁止将残留目录投入服务。日志仅输出阶段、有限错误分类和可用的 SQLSTATE。不要粘贴转储、SQL、私密记录或环境变量。
 
 ### 恢复后核验与重新接入
 
-**先核对数据，保持业务断开。** 比对成功输出与已登记代次。只读检查 `omm_terminals`、`omm_browsers`、`omm_wakes` 和 `omm_spaces WHERE host_registered` 计数均为 0。核对原卷 UUID 和节点标识。用只读路径核对两个隔离空间的同一期次各自返回本人报告、附件版本正确、未交付稿不可见、错误归属被拒。核对用量、已发生的外发和扣费，未知结果必须先向外部服务查证。
+**先核对数据，保持业务断开。** 比对成功输出与已登记代次。若恢复 06 归档，先在停写的恢复库补齐 0007、0008 迁移。只读检查 `omm_model_settings`、`omm_terminals`、`omm_browsers`、`omm_wakes` 和 `omm_spaces WHERE host_registered` 计数均为 0。核对原卷 UUID 和节点标识。用只读路径核对两个隔离空间的同一期次各自返回本人报告、附件版本正确、未交付稿不可见、错误归属被拒。核对用量、已发生的外发和扣费，未知结果必须先向外部服务查证。
 
-**恢复专用角色。** 在独立的替代集群内，由数据库管理员针对已还原的目标库执行 [role.sql](../../scripts/omm-host/role.sql)。脚本创建或核验受管的 `omm_api` 并重发最小权限，密码另行发放。用密钥管理工具生成独立的 64 位小写十六进制密码，在受保护的交互式 psql 中用 `\password omm_api` 设置。将同一值作为新机的 `/opt/mira-cloud/secrets/omm_db_password`，属主和组为 `0:45046`、权限 0440。不要写入命令行、日志或仓库。用 [verify.sql](../../scripts/omm-host/verify.sql) 核对五张表的强制 RLS、视图、角色成员关系及有效授权。API 不得取得数据库管理员身份。
+**恢复专用角色。** 在独立的替代集群内，由数据库管理员针对已还原的目标库执行 [role.sql](../../scripts/omm-host/role.sql)。脚本创建或核验受管的 `omm_api` 并重发最小权限，密码另行发放。用密钥管理工具生成独立的 64 位小写十六进制密码，在受保护的交互式 psql 中用 `\password omm_api` 设置。将同一值作为新机的 `/opt/mira-cloud/secrets/omm_db_password`，属主和组为 `0:45046`、权限 0440。不要写入命令行、日志或仓库。用 [verify.sql](../../scripts/omm-host/verify.sql) 核对六张表的强制 RLS、视图、角色成员关系及有效授权。API 不得取得数据库管理员身份。
 
 ```sh
 PGDATABASE="$EMPTY_DB" psql -X -w -v ON_ERROR_STOP=1 -f scripts/omm-host/role.sql

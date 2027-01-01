@@ -49,7 +49,9 @@ async function temporary(phase, work) {
 
 function synthetic(inventory) {
   const { spaces, wakes, charges, protected: protectedCount } = inventory;
-  assert(spaces?.length === 2 && wakes?.length === 2 && charges === 2 && protectedCount === 5);
+  assert(
+    spaces?.length === 2 && wakes?.length === 2 && charges === 2 && [5, 6].includes(protectedCount),
+  );
   assert(spaces.every((row) => row.node === "omm-drill" && row.host_registered));
   assert(["a", "b"].every((c) => spaces.some((row) => row.owner === c.repeat(64))));
 }
@@ -82,6 +84,7 @@ async function build(archive, key, directory) {
             snapshot: (save) =>
               db.snapshot((inventory, dump) => {
                 synthetic(inventory);
+                assert.equal(inventory.protected, 6);
                 return save(inventory, dump);
               }),
           },
@@ -135,6 +138,8 @@ async function verify(archive, key, directory, sameHost) {
           restore: (dump, inventory) => {
             synthetic(inventory);
             db.restore(dump, inventory);
+            if (inventory.protected === 6)
+              assert.equal(sql("SELECT count(*) FROM omm_model_settings"), "0");
           },
         },
         { drill: true },

@@ -7,6 +7,11 @@ const session = z.object({
   subject: z.string().min(1),
   expiresAt: z.iso.datetime(),
   planner: z.string().optional(),
+  modelCenter: z.boolean().optional(),
+  planProvider: z.string().optional(),
+  briefProvider: z.string().optional(),
+  briefModel: z.string().optional(),
+  modelRevision: z.int().nonnegative().optional(),
   collecting: z.boolean().optional(),
   briefing: z.boolean().optional(),
   metered: z.boolean().optional(),
@@ -15,7 +20,7 @@ const session = z.object({
   hosting: z.enum(["none", "active", "refreshing", "pending", "reconnect"]),
 });
 const count = z.int().nonnegative();
-const usage = z.object({
+const counters = z.object({
   period: z.string().min(1),
   limit: count,
   used: count,
@@ -25,6 +30,8 @@ const usage = z.object({
   calls: count,
   unknown: count,
 });
+export const meteredUsage = counters.extend({ moneyLimit: count, spent: count, heldMoney: count });
+const usage = z.union([meteredUsage, counters]);
 export type Usage = z.infer<typeof usage>;
 const list = z.object({
   services: z.array(
@@ -46,7 +53,7 @@ type View =
   | "unavailable"
   | { account: Account; services: z.infer<typeof list>["services"] | null; usage?: Usage | null };
 export type WorkspaceMode = "private" | "cloud";
-export function useAccount(catalogue = true, workspace?: WorkspaceMode) {
+export function useAccount(catalogue = true, workspace?: WorkspaceMode, configuringModels = false) {
   const navigate = useNavigate();
   const [query, setQuery] = useSearchParams();
   const callback = query.get("result");
@@ -149,6 +156,7 @@ export function useAccount(catalogue = true, workspace?: WorkspaceMode) {
     },
     [reset, catalogue, workspace],
   );
+  // Leaving the model editor must refresh the bindings used by the desk.
   useEffect(() => {
     if (typeof BroadcastChannel !== "undefined") {
       channel.current = new BroadcastChannel("omm-session");
@@ -181,7 +189,7 @@ export function useAccount(catalogue = true, workspace?: WorkspaceMode) {
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", show);
     };
-  }, [run, reset, callback, setQuery, workspace, navigate]);
+  }, [run, reset, callback, setQuery, workspace, navigate, configuringModels]);
   const expiration = typeof view === "object" ? view.account.expiresAt : null;
   useEffect(() => {
     if (!expiration) return;

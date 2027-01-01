@@ -72,6 +72,7 @@ export async function openWriter(
         grantId: string,
         fingerprint: string,
         reviewed = false,
+        bindModel?: () => Promise<string>,
       ) {
         const plan = await confirmPlan(
           raw,
@@ -83,6 +84,7 @@ export async function openWriter(
           reviewed,
           readers?.bind,
           !!readers?.synthesize,
+          bindModel,
         );
         return commands.submit(plan, fingerprint);
       },

@@ -50,6 +50,20 @@
       "when": 1798761923424,
       "tag": "0006_model_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798768670075,
+      "tag": "0007_model_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798768674882,
+      "tag": "0008_force_model_settings",
+      "breakpoints": true
     }
   ]
 }
