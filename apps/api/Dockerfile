@@ -21,6 +21,7 @@ COPY --from=compile --chown=node:node /workspace/apps/api/drizzle/ /app/drizzle/
 COPY --chown=node:node apps/api/deploy/entrypoint.sh /app/entrypoint.sh
 RUN chmod 0555 /app/entrypoint.sh
 USER node
+RUN node --input-type=module -e "await import('@mira-cloud/omm-runtime')"
 EXPOSE 3000
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["api"]

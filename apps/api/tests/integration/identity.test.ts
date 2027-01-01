@@ -1133,3 +1133,63 @@ it("returns an actionable budget error without invoking the model or changing th
     await capped.host?.close();
   }
 });
+
+it("applies private admission before provisioning, reading, rebuilding and waking", async () => {
+  const admission = new Set([owner(alice)]);
+  const limited = await identity(ctx.db, { ...cfg, admission }, send, clock, {});
+  try {
+    const client = createApp({ identity: limited });
+    const outsider = randomUUID();
+    await browser(client).login(outsider, false, true);
+    expect([...active.values()].some((t) => t.subject === outsider)).toBe(false);
+    expect(
+      (await admin.pool.query("SELECT id FROM omm_spaces WHERE owner=$1", [owner(outsider)]))
+        .rowCount,
+    ).toBe(0);
+    const a = browser(client),
+      b = browser();
+    await a.login(alice);
+    const session = await (await a.call("session")).json();
+    expect(session).toMatchObject({ privateHost: true });
+    expect(session).not.toHaveProperty("isolatedHost");
+    await expect(limited.host!.desk(owner(bob))).rejects.toThrow(Expired);
+    await b.login(bob);
+    await b.login(bob, true);
+    await a.login(alice, true);
+    const dueAt = now + 30000;
+    const work = {
+      action: "schedule",
+      occurrence: "private-admission",
+      dueAt,
+      content: { kind: "receipt", body: "private" },
+    };
+    expect((await b.post(work)).status).toBe(200);
+    expect((await a.post(work)).status).toBe(200);
+    const index = wakeIndex(db, cfg.disk.node, clock, admission);
+    now = dueAt;
+    expect((await index.due(50)).map((t) => t.owner)).toEqual([owner(alice)]);
+    await limited.host!.scanOnce();
+    const result = async (user: ReturnType<typeof browser>) =>
+      (await user.call("reports/" + work.occurrence)).json();
+    expect(await result(a)).toMatchObject({ status: "delivered", body: "private" });
+    expect(await result(b)).toMatchObject({ body: null });
+    await admin.pool.query(
+      "DELETE FROM omm_wakes WHERE space_id IN (SELECT id FROM omm_spaces WHERE owner=$1)",
+      [owner(bob)],
+    );
+    await index.rebuild();
+    expect(
+      (
+        await admin.pool.query(
+          "SELECT w.space_id FROM omm_wakes w JOIN omm_spaces s ON w.space_id=s.id WHERE s.owner=$1",
+          [owner(bob)],
+        )
+      ).rowCount,
+    ).toBe(0);
+    await wakeIndex(db, cfg.disk.node, clock).rebuild();
+    await runner.scanOnce();
+    expect(await result(b)).toMatchObject({ status: "delivered", body: "private" });
+  } finally {
+    await limited.host?.close();
+  }
+});

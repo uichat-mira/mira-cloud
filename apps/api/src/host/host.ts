@@ -20,6 +20,7 @@ import {
   digest,
   Expired,
   Reconnect,
+  requireAdmission,
   type Configuration,
   type Platform,
 } from "../identity/platform.js";
@@ -67,7 +68,7 @@ export function spaceHost(
   options: HostOptions = {},
 ) {
   const now = options.now ?? Date.now;
-  const queue = wakeIndex(db, config.disk.node, now);
+  const queue = wakeIndex(db, config.disk.node, now, config.admission);
   const auth = hosting(db, api, now);
   const costs = usage(db, now);
   const lanes = new Map<string, Promise<void>>();
@@ -88,6 +89,7 @@ export function spaceHost(
     interactive: boolean,
     run: () => Promise<T>,
   ): Promise<T> {
+    requireAdmission(config, owner);
     if (closing || backlog >= 512) throw new Busy();
     backlog++;
     const before = lanes.get(owner);
@@ -114,6 +116,7 @@ export function spaceHost(
     }
   }
   async function current(owner: string) {
+    requireAdmission(config, owner);
     const [row] = await db.scoped({ owner }, (tx) =>
       tx
         .select({ id: terminals.id })

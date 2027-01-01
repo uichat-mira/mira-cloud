@@ -33,7 +33,10 @@ export function configuration(env: NodeJS.ProcessEnv) {
     disk: { directory: v.OMM_SPACE_ROOT, node: v.OMM_NODE, volume: v.OMM_VOLUME },
   };
 }
-export type Configuration = ReturnType<typeof configuration>;
+export type Configuration = ReturnType<typeof configuration> & { admission?: ReadonlySet<string> };
+export function requireAdmission(config: Configuration, owner: string) {
+  if (config.admission && !config.admission.has(owner)) throw new Expired();
+}
 export const random = () => randomBytes(32).toString("base64url");
 export const digest = (v: string) => createHash("sha256").update(v).digest("hex");
 export const ownerOf = (v: { issuer: string; subject: string }) =>

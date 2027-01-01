@@ -280,7 +280,7 @@ export function Compose({
           </p>
           <small role="status">
             {saved > 0 && previous.current === plan ? "第 " + saved + " 版已保存" : "仅自己可见"} ·
-            本机运行，不联网采集或调用模型
+            按时执行，不采集资料或调用模型
           </small>
         </>
       )}

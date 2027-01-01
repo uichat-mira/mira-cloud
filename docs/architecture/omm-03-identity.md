@@ -34,7 +34,7 @@
 1. Node 24 安装锁定依赖，在专用空 PostgreSQL 上用迁移角色执行 `pnpm --filter @mira-cloud/api db:migrate`。运行角色使用不同的 DATABASE_URL。授予 omm_spaces 的 SELECT、INSERT、UPDATE，以及 omm_browsers 和 omm_terminals 的 SELECT、INSERT、UPDATE、DELETE。启动检查 RLS 和角色。运行账号无 DDL 权限。运维角色定期清理 omm_browsers 中 until 已过期的记录。
 2. 预置仅运行用户可读写的真实绝对目录 OMM_SPACE_ROOT，权限 0700。在其中写入 .omm-volume，内容为与 OMM_VOLUME 相同的 UUID。配置固定节点 OMM_NODE。严禁启动时自动认领空目录。
 3. OMM_ORIGIN 与 MIRA_AUTH_ORIGIN 为不同的 HTTPS 源，无尾斜杠。平台登记精确回调 OMM_ORIGIN 加 /api/v1/auth/callback，MIRA_CLOUD_CLIENT 使用 mira-cloud: 前缀，MIRA_CLOUD_DEPLOYMENT 对应平台登记。MIRA_CLOUD_KEY 和 OMM_SEAL_KEY 分别为独立随机 32 字节的无填充 base64url，由密钥设施单独提供。平台仅登记部署密钥的 SHA-256 摘要。
-4. 只在隔离环境设置 OMM_IDENTITY=on。关闭后重启，业务路由停止服务。停用接入不会代替平台撤销，故障时需单独处理遗留终端。正式启用前还要完成专用数据库角色、密钥交付、回调日志脱敏、过期记录清理、访问限流和空间容量验证。
+4. 隔离演练设置 OMM_IDENTITY=on。生产只允许走 [06 单账号开通流程](../operations/omm-private-host.md)。关闭后重启，业务路由停止服务。停用接入不会代替平台撤销，故障时需单独处理遗留终端。正式启用前还要完成专用数据库角色、密钥交付、回调日志脱敏、过期记录清理、访问限流和空间容量验证。
 
 ## 验证记录与放行条件
 

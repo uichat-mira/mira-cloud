@@ -209,3 +209,27 @@ it("does not reissue a brief when the database becomes unreachable after generat
   );
   expect(model.generate).toHaveBeenCalledTimes(1);
 });
+
+it("settles actual excess tokens but does not publish or repeat an over-limit result", async () => {
+  const owner = await createOwner();
+  const budget = modelBudget(db, january, 4096);
+  const model = {
+    name: "private",
+    generate: vi.fn(async () => ({ text: "{}", inputTokens: 4000, outputTokens: 100 })),
+  };
+  const attempt = budget.wrap(owner, "overrun", "brief", model);
+  await expect(attempt.generate(request)).rejects.toBeInstanceOf(Limit);
+  expect(await budget.summary(owner)).toMatchObject({
+    calls: 1,
+    input: 4000,
+    output: 100,
+    used: 4100,
+    held: 0,
+    unknown: 0,
+  });
+  await expect(attempt.generate(request)).rejects.toBeInstanceOf(Pending);
+  await expect(
+    budget.wrap(owner, "another", "plan", model).generate(request),
+  ).rejects.toBeInstanceOf(Limit);
+  expect(model.generate).toHaveBeenCalledTimes(1);
+});

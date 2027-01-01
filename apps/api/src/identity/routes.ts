@@ -20,6 +20,7 @@ import {
   Reconnect,
   type Configuration,
 } from "./platform.js";
+import { loginLimiter } from "./limiter.js";
 import { store } from "./store.js";
 import { sessions } from "./sessions.js";
 
@@ -46,6 +47,7 @@ export async function identity(
     : undefined;
   return {
     origin: config.origin,
+    limiter: config.admission ? loginLimiter(now) : undefined,
     displayName,
     planning,
     host,
@@ -55,6 +57,38 @@ export async function identity(
 }
 export async function configuredIdentity(db: CoreDb | undefined, env: NodeJS.ProcessEnv) {
   const mode = env["OMM_HOST"] ?? "off";
+  if (
+    mode !== "private" &&
+    Object.keys(env).some(
+      (k) =>
+        k.startsWith("OMM_SERVER_MODEL") ||
+        [
+          "OMM_MONTHLY_TOKENS",
+          "OMM_ADMISSION_FILE",
+          "MIRA_CLOUD_KEY_FILE",
+          "OMM_SEAL_KEY_FILE",
+        ].includes(k),
+    )
+  )
+    throw new Error("Private host required");
+  if (mode === "private") {
+    if (!db) throw new Error("Missing private database");
+    const { privateSettings } = await import("./private.js");
+    const { config, monthlyTokens } = await privateSettings(env);
+    const { serverModel } = await import("../planning/server-model.js");
+    const { publicMcp } = await import("../sources/public-mcp.js");
+    return identity(
+      db,
+      config,
+      fetch,
+      Date.now,
+      { ...(monthlyTokens === undefined ? {} : { monthlyTokens }), serviceFetch: publicMcp },
+      undefined,
+      await serverModel(env),
+    );
+  }
+  if (env["NODE_ENV"] === "production" && env["OMM_IDENTITY"] === "on")
+    throw new Error("Production identity requires an explicitly provisioned private host");
   if (
     mode !== "off" &&
     (mode !== "isolated" || env["OMM_IDENTITY"] !== "on" || env["NODE_ENV"] === "production")
@@ -105,6 +139,11 @@ export function routes(provider: Identity) {
     return next();
   });
   app.post("/auth/login", async (c) => {
+    const retry = provider.limiter?.login();
+    if (retry) {
+      c.header("Retry-After", String(retry));
+      return c.json({ error: { code: "RATE_LIMITED", requestId: c.get("requestId") } }, 429);
+    }
     const login = await api.begin(c.get("slot"));
     setCookie(c, cookie, login.cookie, { ...options, maxAge: 3900 });
     return c.json({ url: login.url });
@@ -124,6 +163,13 @@ export function routes(provider: Identity) {
         throw new Expired();
       const code = q.get("code") ?? "";
       if (code && !/^mca_v1\.[\w-]{22}\.[\w-]{43}$/.test(code)) throw new Expired();
+      if (provider.limiter && !c.get("slot")) throw new Expired();
+      const retry = provider.limiter?.callback();
+      if (retry) {
+        // Keep the browser on a clean URL even when this callback is refused.
+        c.header("Retry-After", String(retry));
+        return c.redirect("/account?result=failed", 303);
+      }
       await api.finish(c.get("slot"), q.get("state") ?? "", code);
       return c.redirect("/account?result=ok", 303);
     } catch {

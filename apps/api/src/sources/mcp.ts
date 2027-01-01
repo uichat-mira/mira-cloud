@@ -40,7 +40,7 @@ export function exact(
 }
 export type Ticket = (run: (url: string, bearer: string) => Promise<Response>) => Promise<Response>;
 
-// The injected isolated transport routes only to the local provider harness.
+// Deployment supplies a network transport or the isolated provider harness.
 // The SDK owns negotiation, paging and protocol framing, never credentials.
 async function connect<T>(
   endpoint: string,
