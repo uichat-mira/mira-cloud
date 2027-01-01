@@ -126,7 +126,7 @@ export function modelBudget(db: Pick<Store, "scoped">, now: () => number, limit 
   function wrap(
     owner: string,
     occurrence: string,
-    kind: "plan" | "brief" | "probe",
+    kind: "chat" | "plan" | "brief" | "probe",
     model: LanguageModel,
     policy?: ModelPolicy,
   ): LanguageModel {

@@ -6,6 +6,8 @@ import {
   Conflict,
   openWriter,
   editSpace,
+  conversation,
+  type ConversationEdit,
   overview,
   type Edit,
   viewReport,
@@ -363,6 +365,18 @@ export function spaceHost(
       }
     });
   }
+  async function chat(owner: string, valid: () => Promise<void>, change?: ConversationEdit) {
+    return serialize(owner, true, async () => {
+      const space = await queue.locate(owner);
+      await valid();
+      try {
+        return await conversation(config.disk, space, change);
+      } catch (error) {
+        if (error instanceof Conflict) throw new Changed();
+        throw error;
+      }
+    });
+  }
   async function read(owner: string, key: string) {
     return serialize(owner, true, async () =>
       viewReport(config.disk, await queue.locate(owner), key),
@@ -424,6 +438,17 @@ export function spaceHost(
     clearTimeout(timer);
     await Promise.allSettled([...inflight.values(), ...lanes.values(), scan, loopRun]);
   }
-  return { dispatch, desk, edit, read, start, close, scanOnce, stats, rebuild: queue.rebuild };
+  return {
+    dispatch,
+    desk,
+    edit,
+    chat,
+    read,
+    start,
+    close,
+    scanOnce,
+    stats,
+    rebuild: queue.rebuild,
+  };
 }
 export type SpaceHost = ReturnType<typeof spaceHost>;

@@ -7,6 +7,7 @@ import {
   Feather,
   MoonStar,
   Plus,
+  MessageCircle,
   Sunrise,
 } from "lucide-react";
 import { Button } from "../../components/mira-design/Button";
@@ -107,12 +108,14 @@ function List({
   );
 }
 export function Board({
+  chat,
   intelligent,
   tab,
   items,
   name,
   compose,
 }: {
+  chat?: (() => void) | undefined;
   intelligent: boolean;
   tab: Tab;
   items: Work[];
@@ -144,9 +147,16 @@ export function Board({
         <>
           <Greeting name={name} summary={summary} />
           <section className="desk-request">
-            <div className="desk-kicker">
-              {read ? <BookOpen /> : <Feather />}
-              {latest ? status(latest) : "交代一件事"}
+            <div className="desk-row">
+              <div className="desk-kicker">
+                {read ? <BookOpen /> : <Feather />}
+                {latest ? status(latest) : "交代一件事"}
+              </div>
+              {chat && (
+                <button className="desk-tool omm-link min-h-11" onClick={chat}>
+                  <MessageCircle />和 Mira 聊聊
+                </button>
+              )}
             </div>
             {latest ? (
               <Link className="desk-prompt omm-clamp" to={target}>

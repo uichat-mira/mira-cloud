@@ -79,7 +79,7 @@ it("rejects credentials on a different provider, changed destination, missing ro
   expect(() =>
     updateSettings(
       saved,
-      { ...input, providers: [provider], routes: { plan: "deep", brief: "default" } },
+      { ...input, providers: [provider], routes: { ...input.routes, plan: "deep" } },
       [baseUrl],
       20000,
     ),
@@ -121,7 +121,7 @@ it("does not silently fall back across roles and keeps prices out of the destina
       providers: [{ ...provider, models: [model, brief] }],
       roles: { ...input.roles, deep: { providerId: id, modelId: brief.id } },
       allowBriefing: true,
-      routes: { plan: "default", brief: "deep" },
+      routes: { ...input.routes, brief: "deep" },
     },
     [baseUrl],
     20000,
