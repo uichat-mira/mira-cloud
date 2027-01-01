@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, expect, it, vi } from "vitest";
 import { createDbContext } from "../../src/db/client.js";
-import { charges, spaces } from "../../src/db/schema.js";
-import { modelBudget } from "../../src/host/model-budget.js";
+import { charges, modelSettings, spaces } from "../../src/db/schema.js";
+import { modelBudget, type ModelPolicy } from "../../src/host/model-budget.js";
 import { Limit, Pending, usage } from "../../src/host/usage.js";
 import { random } from "../../src/identity/platform.js";
 import { store } from "../../src/identity/store.js";
@@ -32,6 +32,7 @@ afterAll(async () => {
   for (const owner of owners)
     await db.scoped({ owner }, async (tx) => {
       await tx.delete(charges).where(eq(charges.owner, owner));
+      await tx.delete(modelSettings).where(eq(modelSettings.owner, owner));
       await tx.delete(spaces).where(eq(spaces.owner, owner));
     });
   await ctx.close();
@@ -232,4 +233,164 @@ it("settles actual excess tokens but does not publish or repeat an over-limit re
     budget.wrap(owner, "another", "plan", model).generate(request),
   ).rejects.toBeInstanceOf(Limit);
   expect(model.generate).toHaveBeenCalledTimes(1);
+});
+
+const policy: ModelPolicy = {
+  revision: 0,
+  providerId: randomUUID(),
+  role: "default",
+  context: 2048,
+  output: 128,
+  inputPrice: 0.01,
+  outputPrice: 0.05,
+  tokenLimit: 100_000,
+  moneyLimit: 26,
+};
+
+it("locks money and tokens together for plan, brief and probe; rounds combined usage only once", async () => {
+  const owner = await createOwner();
+  const other = await createOwner();
+  const budget = modelBudget(db, january);
+  const kinds = ["probe", "brief", "plan"] as const;
+  const model = {
+    name: "small",
+    generate: vi.fn(async () => {
+      // 1920 x 0.01 + 128 x 0.05 = 25.6 micro-yuan. No transaction is held.
+      expect(await budget.summary(owner, policy)).toMatchObject({
+        calls: 1,
+        held: 2048,
+        heldMoney: 26,
+        spent: 0,
+      });
+      return response;
+    }),
+  };
+  const runs = await Promise.allSettled(
+    kinds.map((kind, i) => budget.wrap(owner, "day-" + i, kind, model, policy).generate(request)),
+  );
+  expect(model.generate).toHaveBeenCalledTimes(1);
+  expect(runs.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  for (const r of runs) if (r.status === "rejected") expect(r.reason).toBeInstanceOf(Limit);
+  // 24 x 0.01 + 8 x 0.05 = 0.64. Rounding the two prices separately would charge twice.
+  expect(await budget.summary(owner, policy)).toMatchObject({
+    spent: 1,
+    heldMoney: 0,
+    used: 32,
+    held: 0,
+    moneyLimit: 26,
+    limit: 100_000,
+  });
+  expect(await budget.summary(other, policy)).toMatchObject({ spent: 0, heldMoney: 0, calls: 0 });
+  const [line] = await db.scoped({ owner }, (tx) =>
+    tx.select().from(charges).where(eq(charges.owner, owner)),
+  );
+  expect(line).toMatchObject({
+    providerId: policy.providerId,
+    modelRole: "default",
+    inputNano: 10,
+    outputNano: 50,
+    reserved: 26,
+    actual: 1,
+    reservedTokens: 2048,
+  });
+});
+
+it("fences changed settings before dispatch and keeps historical rates when settings change in flight", async () => {
+  const owner = await createOwner();
+  const budget = modelBudget(db, january);
+  const model = {
+    name: "small",
+    generate: vi.fn(async () => {
+      await db.scoped({ owner }, (tx) =>
+        tx.update(modelSettings).set({ revision: 2 }).where(eq(modelSettings.owner, owner)),
+      );
+      return response;
+    }),
+  };
+  const outdated = budget.wrap(owner, "old", "probe", model, policy);
+  await db.scoped({ owner }, (tx) =>
+    tx.insert(modelSettings).values({ owner, revision: 1, sealed: "disposable" }),
+  );
+  await expect(outdated.generate(request)).rejects.toBeInstanceOf(Pending);
+  const enabled = { ...policy, revision: 1 };
+  await budget.wrap(owner, "today", "brief", model, enabled).generate(request);
+  await expect(
+    budget.wrap(owner, "different", "plan", model, enabled).generate(request),
+  ).rejects.toBeInstanceOf(Pending);
+  const changed = { ...enabled, revision: 2, inputPrice: 1, outputPrice: 2, moneyLimit: 100_000 };
+  await expect(
+    budget.wrap(owner, "today", "brief", model, changed).generate(request),
+  ).rejects.toBeInstanceOf(Pending);
+  expect(model.generate).toHaveBeenCalledTimes(1);
+  expect(await budget.summary(owner, changed)).toMatchObject({
+    spent: 1,
+    used: 32,
+    held: 0,
+    calls: 1,
+  });
+});
+
+it("holds the whole context when inputs cost more and charges no second attempt after lost usage", async () => {
+  const owner = await createOwner();
+  const tariff = { ...policy, inputPrice: 0.125, outputPrice: 0.025, moneyLimit: 256 };
+  const model = { name: "small", generate: vi.fn(async () => ({ ...response, outputTokens: 0 })) };
+  const budget = modelBudget(db, january);
+  await expect(
+    budget.wrap(owner, "short", "plan", model, { ...tariff, moneyLimit: 255 }).generate(request),
+  ).rejects.toBeInstanceOf(Limit);
+  await expect(
+    budget.wrap(owner, "lost", "probe", model, tariff).generate(request),
+  ).rejects.toBeInstanceOf(Pending);
+  const resumed = modelBudget(db, january);
+  await expect(
+    resumed.wrap(owner, "different", "brief", model, tariff).generate(request),
+  ).rejects.toBeInstanceOf(Limit);
+  await expect(
+    resumed.wrap(owner, "lost", "probe", model, policy).generate(request),
+  ).rejects.toBeInstanceOf(Pending);
+  expect(await resumed.summary(owner, policy)).toMatchObject({
+    spent: 0,
+    heldMoney: 256,
+    used: 0,
+    held: 2048,
+    unknown: 1,
+    calls: 1,
+  });
+  expect(model.generate).toHaveBeenCalledTimes(1);
+});
+
+it("shares the token cap with old calls, settles an overrun and separates billing months", async () => {
+  const owner = await createOwner();
+  const budget = modelBudget(db, january);
+  const free = { name: "old", generate: async () => response };
+  await budget.wrap(owner, "existing", "plan", free).generate(request);
+  const model = {
+    name: "small",
+    generate: vi.fn(async () => ({ ...response, outputTokens: 130 })),
+  };
+  const tariff = { ...policy, inputPrice: 1, outputPrice: 2, moneyLimit: 2200, tokenLimit: 2080 };
+  await expect(
+    budget.wrap(owner, "blocked", "plan", model, { ...tariff, tokenLimit: 2079 }).generate(request),
+  ).rejects.toBeInstanceOf(Limit);
+  await expect(
+    budget.wrap(owner, "overrun", "brief", model, tariff).generate(request),
+  ).rejects.toBeInstanceOf(Limit);
+  expect(model.generate).toHaveBeenCalledTimes(1);
+  expect(await budget.summary(owner, tariff)).toMatchObject({
+    spent: 284,
+    used: 186,
+    calls: 2,
+    held: 0,
+    heldMoney: 0,
+  });
+  const feb = modelBudget(db, () => january() + 1000);
+  expect(await feb.summary(owner, tariff)).toMatchObject({
+    spent: 0,
+    used: 0,
+    calls: 0,
+    period: "2027-02",
+  });
+  await expect(
+    feb.wrap(owner, "overrun", "brief", model, tariff).generate(request),
+  ).rejects.toBeInstanceOf(Pending);
 });

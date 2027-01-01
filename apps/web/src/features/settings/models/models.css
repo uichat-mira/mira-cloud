@@ -1,0 +1,25 @@
+.model-center > section {
+  border-top: 1px solid rgb(var(--mira-color-border));
+  margin-top: 24px;
+  padding-top: 20px;
+}
+.model-center > section > * + * {
+  margin-top: 14px;
+}
+.model-center h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.model-center h2 svg {
+  color: rgb(var(--mira-color-primary));
+}
+@media (pointer: coarse), (max-width: 700px) {
+  .model-center button,
+  .model-form button,
+  .model-form input:not([type="checkbox"]) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

@@ -2,6 +2,8 @@
 
 [服务器适配器](../../apps/api/src/planning/server-model.ts)只接同一宿主内自托管的 OpenAI 兼容文本模型，供草案和已确认的私人晨报共用。默认不开启。部署 API 不会下载模型、启动推理服务或连接 Mac mini。原有[隔离环境](omm-05-planning.md)继续使用 Pi AI 流式接口。
 
+本文描述 06 固定模型。需要按账号管理服务商、密钥和费用时，见 [07 模型与推理](omm-07-models.md)。两种模式不能同时开启。
+
 ## 启用条件
 
 先按[私有宿主配置](../../deploy/mira-cloud/compose.private.yaml)准备身份、准入和存储。可选的[模型配置](../../deploy/mira-cloud/compose.private-model.yaml)只向 API 注入模型别名和密钥文件路径。推理进程单独准备。

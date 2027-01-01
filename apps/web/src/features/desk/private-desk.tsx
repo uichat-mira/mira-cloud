@@ -1,7 +1,15 @@
 import { Planner } from "./planner";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowRight, LockKeyhole, RefreshCw, Settings, UserRound } from "lucide-react";
+import {
+  ChevronRight,
+  Cpu,
+  ArrowRight,
+  LockKeyhole,
+  RefreshCw,
+  Settings,
+  UserRound,
+} from "lucide-react";
 import { Alert, Button } from "../../components/mira-design/index.ts";
 import { DeskFrame, type Tab } from "../workspace-shell/desk-frame";
 import { AccountPanel } from "../account/account";
@@ -14,6 +22,7 @@ import { client, message, nextWake, type Work } from "./client";
 import "../work/night/jobs.css";
 import "./private.css";
 
+const ModelSettings = lazy(() => import("../settings/models/page"));
 const paths = { home: "/", work: "/tasks", library: "/artifacts" };
 type Session = ReturnType<typeof useAccount>;
 function Workspace({ account, run, tab }: { account: Account; run: Session["run"]; tab: Tab }) {
@@ -24,7 +33,11 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
   const [editor, setEditor] = useState<Editor>();
   const [loading, setLoading] = useState(false);
   const current = useRef<AbortController | null>(null);
-  const api = useMemo(() => client(account.epoch, () => void run()), [account.epoch, run]);
+  const revision = account.modelCenter ? account.modelRevision : undefined;
+  const api = useMemo(
+    () => client(account.epoch, () => void run(), revision),
+    [account.epoch, run, revision],
+  );
   const refresh = useCallback(() => {
     current.current?.abort();
     const ctl = new AbortController();
@@ -126,6 +139,15 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
           <Planner
             editor={editor}
             model={account.planner}
+            planProvider={account.modelCenter ? account.planProvider : undefined}
+            writer={
+              account.modelCenter
+                ? account.briefProvider && account.briefModel
+                  ? account.briefProvider + " · " + account.briefModel
+                  : "未启用的晨报模型"
+                : undefined
+            }
+            isolated={!!account.isolatedHost}
             collecting={!!account.collecting}
             briefing={account.briefing === true}
             api={api}
@@ -136,6 +158,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
           />
         ) : (
           <Compose
+            isolated={!!account.isolatedHost}
             editor={editor}
             api={api}
             hosted={hosted}
@@ -150,7 +173,8 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const accountPage = pathname === "/account";
-  const session = useAccount(accountPage, workspace);
+  const modelPage = pathname === "/settings/models";
+  const session = useAccount(accountPage, workspace, modelPage);
   const { view, run } = session;
   const tab = pathname.startsWith("/tasks")
     ? "work"
@@ -164,7 +188,7 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
   const owner = typeof view === "object" ? view.account : null;
   return (
     <DeskFrame
-      active={accountPage || settings ? null : tab}
+      active={accountPage || settings || modelPage ? null : tab}
       onNavigate={(t) => void navigate(paths[t])}
       tools={
         <div className="desk-tools justify-self-end">
@@ -172,7 +196,7 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
             <UserRound />
             {owner?.displayName ?? "账号"}
           </Link>
-          <Link className="desk-tool" to="/settings/general" aria-label="设置">
+          <Link className="desk-tool min-w-11" to="/settings/general" aria-label="设置">
             <Settings />
           </Link>
         </div>
@@ -180,7 +204,37 @@ export default function PrivateDesk({ workspace = "private" }: { workspace?: Wor
     >
       <main className="desk-wrap">
         {settings ? (
-          <GeneralSettingsPage />
+          <div className="mx-auto mt-7 max-w-3xl">
+            {owner?.modelCenter && (
+              <Link
+                to="/settings/models"
+                className="mb-6 flex min-h-14 items-center gap-3 border-b border-border pb-4 text-sm"
+              >
+                <Cpu className="text-primary" size={20} />
+                <span className="grow">
+                  <strong className="block font-semibold">模型与推理</strong>
+                  <span className="text-xs text-text-secondary">
+                    服务商、委托起草、晨报撰写与每月预算
+                  </span>
+                </span>
+                <ChevronRight className="text-icon-secondary" size={17} />
+              </Link>
+            )}
+            <GeneralSettingsPage />
+          </div>
+        ) : modelPage && owner ? (
+          owner.modelCenter ? (
+            <Suspense fallback={<p role="status">正在打开模型设置…</p>}>
+              <ModelSettings key={owner.epoch} epoch={owner.epoch} expired={run} />
+            </Suspense>
+          ) : (
+            <p className="omm-empty">
+              此空间尚未开放模型设置。
+              <Link to="/settings/general" className="omm-link">
+                返回设置
+              </Link>
+            </p>
+          )
         ) : accountPage || view === "unavailable" || view === "disabled" ? (
           <AccountPanel session={session} />
         ) : view === "guest" ? (

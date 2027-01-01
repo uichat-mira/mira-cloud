@@ -21,7 +21,7 @@ export type Synthesize = (
 const reasons = {
   paused: "委托已暂停，未生成简报。",
   empty: "没有可供引用的资料，未生成简报。",
-  unavailable: "自托管模型暂不可用，未生成简报。",
+  unavailable: "模型暂不可用或设置已变更，仅交付资料清单。",
   limit: "已达到用量限制，未生成简报。",
   uncertain: "交付前未能确认生成结果，仅交付资料清单。",
   invalid: "生成内容或引用未通过核对，仅交付资料清单。",

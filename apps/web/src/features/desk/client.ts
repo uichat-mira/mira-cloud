@@ -127,7 +127,8 @@ export function message(e: unknown) {
   return e instanceof Rejected ? e.message : "暂时无法确认结果，请重新读取后核对。";
 }
 class Rejected extends Error {}
-export function client(epoch: string, expired: () => void) {
+export function client(epoch: string, expired: () => void, modelRevision?: number) {
+  const modelVersion = modelRevision === undefined ? {} : { modelRevision };
   async function exchange(path: string, body?: unknown, signal?: AbortSignal) {
     const response = await fetch("/api/v1/" + path, {
       method: body ? "POST" : "GET",
@@ -193,7 +194,7 @@ export function client(epoch: string, expired: () => void) {
       signal: AbortSignal,
       preview: (s: string) => void,
     ) {
-      const res = await exchange("plans", input, signal);
+      const res = await exchange("plans", { ...input, ...modelVersion }, signal);
       if (!res.body) throw new Error("Missing stream");
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
       let pending = "",
@@ -216,7 +217,7 @@ export function client(epoch: string, expired: () => void) {
                 throw new Rejected("本月可用模型额度不足，原稿已保留。可在私人空间查看用量。");
               throw new Rejected(
                 event.code === "busy"
-                  ? "自托管模型正在处理另一份委托，请稍后再试。"
+                  ? "模型正在处理另一份委托，请稍后再试。"
                   : "未能整理出完整安排，原稿保留。请稍后再试。",
               );
             }
@@ -238,9 +239,15 @@ export function client(epoch: string, expired: () => void) {
         .parse(await request("desk", { action: "save", ...draft })).version;
     },
     async control(action: Control, occurrence: string, version?: number, reviewed?: true) {
-      const result = z
-        .object({ occurrence: id })
-        .parse(await request("briefings", { action, occurrence, version, reviewed }));
+      const result = z.object({ occurrence: id }).parse(
+        await request("briefings", {
+          action,
+          occurrence,
+          version,
+          reviewed,
+          ...(action === "confirm" ? modelVersion : {}),
+        }),
+      );
       if (result.occurrence !== occurrence) throw new Error("Unexpected item");
     },
     async read(item: Work, signal: AbortSignal) {

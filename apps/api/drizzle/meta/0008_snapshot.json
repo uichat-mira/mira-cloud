@@ -1,0 +1,778 @@
+{
+  "id": "5893b026-d72b-47c6-bdd2-2af7209075ad",
+  "prevId": "27f1146f-b9e9-41ff-b5ff-1d4759eb36fb",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.omm_browsers": {
+      "name": "omm_browsers",
+      "schema": "",
+      "columns": {
+        "slot": {
+          "name": "slot",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "binding": {
+          "name": "binding",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "flow": {
+          "name": "flow",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "until": {
+          "name": "until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "browser_slot": {
+          "name": "browser_slot",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_browsers\".\"slot\" = current_setting('omm.browser', true)",
+          "withCheck": "\"omm_browsers\".\"slot\" = current_setting('omm.browser', true)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.omm_charges": {
+      "name": "omm_charges",
+      "schema": "",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurrence": {
+          "name": "occurrence",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operation": {
+          "name": "operation",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reserved": {
+          "name": "reserved",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actual": {
+          "name": "actual",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_role": {
+          "name": "model_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "model_revision": {
+          "name": "model_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "input_nano": {
+          "name": "input_nano",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "output_nano": {
+          "name": "output_nano",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reserved_tokens": {
+          "name": "reserved_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "started": {
+          "name": "started",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "omm_charge_month": {
+          "name": "omm_charge_month",
+          "columns": [
+            {
+              "expression": "owner",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "omm_charges_owner_omm_spaces_owner_fk": {
+          "name": "omm_charges_owner_omm_spaces_owner_fk",
+          "tableFrom": "omm_charges",
+          "columnsFrom": [
+            "owner"
+          ],
+          "tableTo": "omm_spaces",
+          "columnsTo": [
+            "owner"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "omm_charges_owner_occurrence_operation_pk": {
+          "name": "omm_charges_owner_occurrence_operation_pk",
+          "columns": [
+            "owner",
+            "occurrence",
+            "operation"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "cost_owner": {
+          "name": "cost_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_charges\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_charges\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {
+        "charge_state": {
+          "name": "charge_state",
+          "value": "\"omm_charges\".\"reserved\" >= 0 and ((\"omm_charges\".\"state\"='settled' and \"omm_charges\".\"actual\" is not null and \"omm_charges\".\"actual\" >= 0) or (\"omm_charges\".\"state\" in ('reserved','unknown') and \"omm_charges\".\"actual\" is null))"
+        },
+        "charge_tokens": {
+          "name": "charge_tokens",
+          "value": "(\"omm_charges\".\"model\" is null and \"omm_charges\".\"reserved_tokens\" = 0 and \"omm_charges\".\"input_tokens\" is null and \"omm_charges\".\"output_tokens\" is null)\n        or (\"omm_charges\".\"model\" is not null and \"omm_charges\".\"reserved_tokens\" > 0\n          and ((\"omm_charges\".\"state\" = 'settled' and coalesce(\"omm_charges\".\"input_tokens\", 0) > 0 and coalesce(\"omm_charges\".\"output_tokens\", 0) > 0)\n            or (\"omm_charges\".\"state\" <> 'settled' and \"omm_charges\".\"input_tokens\" is null and \"omm_charges\".\"output_tokens\" is null)))"
+        },
+        "charge_terms": {
+          "name": "charge_terms",
+          "value": "(\"omm_charges\".\"model_revision\" is null and \"omm_charges\".\"provider_id\" is null and \"omm_charges\".\"model_role\" is null\n          and \"omm_charges\".\"input_nano\" is null and \"omm_charges\".\"output_nano\" is null\n          and (\"omm_charges\".\"model\" is null or (\"omm_charges\".\"reserved\" = 0 and coalesce(\"omm_charges\".\"actual\", 0) = 0)))\n        or (\"omm_charges\".\"model\" is not null and \"omm_charges\".\"provider_id\" is not null and \"omm_charges\".\"model_role\" is not null\n          and coalesce(\"omm_charges\".\"model_revision\", -1) >= 0 and coalesce(\"omm_charges\".\"input_nano\", -1) between 0 and 1000000\n          and coalesce(\"omm_charges\".\"output_nano\", -1) between 0 and 1000000)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.omm_model_settings": {
+      "name": "omm_model_settings",
+      "schema": "",
+      "columns": {
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sealed": {
+          "name": "sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "omm_model_settings_owner_omm_spaces_owner_fk": {
+          "name": "omm_model_settings_owner_omm_spaces_owner_fk",
+          "tableFrom": "omm_model_settings",
+          "columnsFrom": [
+            "owner"
+          ],
+          "tableTo": "omm_spaces",
+          "columnsTo": [
+            "owner"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "model_settings_owner": {
+          "name": "model_settings_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_model_settings\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_model_settings\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {
+        "model_settings_valid": {
+          "name": "model_settings_valid",
+          "value": "\"omm_model_settings\".\"revision\" > 0 and length(\"omm_model_settings\".\"sealed\") > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.omm_spaces": {
+      "name": "omm_spaces",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "marker": {
+          "name": "marker",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "node": {
+          "name": "node",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "volume": {
+          "name": "volume",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host_registered": {
+          "name": "host_registered",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "hosting_epoch": {
+          "name": "hosting_epoch",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "omm_spaces_owner_unique": {
+          "name": "omm_spaces_owner_unique",
+          "columns": [
+            "owner"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {
+        "space_owner": {
+          "name": "space_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_spaces\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_spaces\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.task_metadata": {
+      "name": "task_metadata",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_account_ref": {
+          "name": "owner_account_ref",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definition_hash": {
+          "name": "definition_hash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "spec_version": {
+          "name": "spec_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "task_metadata_owner_key_uq": {
+          "name": "task_metadata_owner_key_uq",
+          "columns": [
+            {
+              "expression": "owner_account_ref",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "task_metadata_owner_nonblank": {
+          "name": "task_metadata_owner_nonblank",
+          "value": "length(trim(\"owner_account_ref\")) > 0"
+        },
+        "task_metadata_key_nonblank": {
+          "name": "task_metadata_key_nonblank",
+          "value": "length(trim(\"idempotency_key\")) > 0"
+        },
+        "task_metadata_hash_sha256": {
+          "name": "task_metadata_hash_sha256",
+          "value": "\"definition_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "task_metadata_spec_positive": {
+          "name": "task_metadata_spec_positive",
+          "value": "\"spec_version\" >= 1"
+        },
+        "task_metadata_description_nonblank": {
+          "name": "task_metadata_description_nonblank",
+          "value": "length(trim(\"description\")) > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.omm_terminals": {
+      "name": "omm_terminals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "purpose": {
+          "name": "purpose",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "sealed": {
+          "name": "sealed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "phase": {
+          "name": "phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "changed": {
+          "name": "changed",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "one_hosted_terminal": {
+          "name": "one_hosted_terminal",
+          "columns": [
+            {
+              "expression": "owner",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "where": "\"omm_terminals\".\"purpose\" = 'offline'",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "omm_terminals_owner_omm_spaces_owner_fk": {
+          "name": "omm_terminals_owner_omm_spaces_owner_fk",
+          "tableFrom": "omm_terminals",
+          "columnsFrom": [
+            "owner"
+          ],
+          "tableTo": "omm_spaces",
+          "columnsTo": [
+            "owner"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "terminal_owner": {
+          "name": "terminal_owner",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_terminals\".\"owner\" = current_setting('omm.owner', true)",
+          "withCheck": "\"omm_terminals\".\"owner\" = current_setting('omm.owner', true)"
+        }
+      },
+      "checkConstraints": {
+        "terminal_kind": {
+          "name": "terminal_kind",
+          "value": "\"omm_terminals\".\"purpose\" in ('interactive','offline')"
+        },
+        "terminal_phase": {
+          "name": "terminal_phase",
+          "value": "\"omm_terminals\".\"phase\" in ('active','refreshing','uncertain')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.omm_wakes": {
+      "name": "omm_wakes",
+      "schema": "",
+      "columns": {
+        "space_id": {
+          "name": "space_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "node": {
+          "name": "node",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "writer": {
+          "name": "writer",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lease_epoch": {
+          "name": "lease_epoch",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "event_seq": {
+          "name": "event_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_wake_at": {
+          "name": "next_wake_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dirty": {
+          "name": "dirty",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "retry_at": {
+          "name": "retry_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fault": {
+          "name": "fault",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "omm_wake_due": {
+          "name": "omm_wake_due",
+          "columns": [
+            {
+              "expression": "node",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "next_wake_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "omm_wake_dirty": {
+          "name": "omm_wake_dirty",
+          "columns": [
+            {
+              "expression": "node",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "retry_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lease_until",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "where": "\"omm_wakes\".\"dirty\"",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "omm_wakes_space_id_omm_spaces_id_fk": {
+          "name": "omm_wakes_space_id_omm_spaces_id_fk",
+          "tableFrom": "omm_wakes",
+          "columnsFrom": [
+            "space_id"
+          ],
+          "tableTo": "omm_spaces",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "wake_node": {
+          "name": "wake_node",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "public"
+          ],
+          "using": "\"omm_wakes\".\"node\" = current_setting('omm.node', true)",
+          "withCheck": "\"omm_wakes\".\"node\" = current_setting('omm.node', true)"
+        }
+      },
+      "checkConstraints": {
+        "lease_pair": {
+          "name": "lease_pair",
+          "value": "(\"omm_wakes\".\"lease_until\" is null) = (\"omm_wakes\".\"writer\" is null)"
+        }
+      },
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

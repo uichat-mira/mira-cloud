@@ -18,6 +18,8 @@ type Props = ComposeProps & {
   collecting?: boolean;
   briefing?: boolean;
   model: string | undefined;
+  planProvider?: string | undefined;
+  writer?: string | undefined;
   manual: (text: string) => void;
 };
 export function Planner({
@@ -30,6 +32,9 @@ export function Planner({
   collecting,
   briefing = false,
   model,
+  planProvider,
+  writer,
+  isolated = true,
 }: Props) {
   const initial = draft?.outline
     ? {
@@ -275,12 +280,17 @@ export function Planner({
       }
     >
       {error && <Alert variant="warning">{error}</Alert>}
+      {planProvider && model && !checking && !generating && (
+        <small className="break-all">
+          起草和修订将把本次内容{source ? "和下方摘录" : ""}交给 {planProvider} · {model}。
+        </small>
+      )}
       {source && (
         <details className="plan-source">
           <summary>
             引用 · {title(source.outline?.goal || source.intent)} · 第 {source.version} 版
           </summary>
-          <p>仅向自托管模型提供以下摘录，原委托和权限保持独立。</p>
+          <p>仅引用以下摘录，原委托和权限保持独立。</p>
           <blockquote>{excerpt || "正在读取…"}</blockquote>
         </details>
       )}
@@ -316,9 +326,9 @@ export function Planner({
           <small>
             {collecting
               ? briefing
-                ? "可从已授权服务只读采集。选好来源后，可选资料清单或由自托管模型生成晨报。"
+                ? "可从已授权服务只读采集。选好来源后，可选资料清单或由模型生成晨报。"
                 : "可用已授权服务只读采集。当前交付资料清单，不生成分析报告，不外发。"
-              : "自托管模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
+              : "模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
           </small>
         </>
       )}
@@ -347,7 +357,7 @@ export function Planner({
                   <p>{item.outline.goal}</p>
                   <p>{item.outline.focus}</p>
                   <p>{timing(item)}</p>
-                  <p>{limits(item)}</p>
+                  <p>{limits(item, writer)}</p>
                   <p>{item.outline.question}</p>
                 </section>
               ))}
@@ -355,9 +365,15 @@ export function Planner({
           )}
           {editable && (
             <fieldset disabled={busy}>
-              <PlanTerms plan={current} change={change} />
+              <PlanTerms writer={writer} plan={current} change={change} />
               {collecting && current.outline.kind === "research" && (
-                <SourcePicker briefing={briefing} api={api} plan={current} change={change} />
+                <SourcePicker
+                  writer={writer}
+                  briefing={briefing}
+                  api={api}
+                  plan={current}
+                  change={change}
+                />
               )}
               {current.outline.replies.length < 5 && model && (
                 <label className="plan-clarify">
@@ -383,7 +399,13 @@ export function Planner({
           {checking && (
             <>
               <p>逐项核对第 {version} 版，勾选后再交代。</p>
-              <Review plan={current} checked={checked} mark={mark} />
+              <Review
+                writer={writer}
+                isolated={isolated}
+                plan={current}
+                checked={checked}
+                mark={mark}
+              />
               {!hosted && <p>草稿已保存。首次托管需要在 Mira ID 确认，返回后再核对并交代。</p>}
             </>
           )}
@@ -391,7 +413,7 @@ export function Planner({
       )}
       {usage && !generating && !checking && (
         <small className="plan-usage">
-          自托管模型 · {usage.model} · 输入 {usage.input} / 输出 {usage.output}
+          {planProvider ?? "自托管模型"} · {usage.model} · 输入 {usage.input} / 输出 {usage.output}
         </small>
       )}
     </ModalShell>

@@ -226,6 +226,7 @@ export async function confirmPlan(
   reviewed = false,
   bind?: (choice: Selection) => Promise<Source>,
   canSynthesize = false,
+  bindModel?: () => Promise<string>,
 ): Promise<Plan> {
   const draft = revisions(db, occurrence)[0];
   if (!draft || draft.version !== version) throw new Conflict();
@@ -248,6 +249,7 @@ export async function confirmPlan(
     throw new Conflict();
   const prior = await readReport(h, occurrence);
   if (outline?.deliverable && !canSynthesize && !prior) throw new Conflict();
+  const modelBinding = outline?.deliverable && !prior && bindModel ? await bindModel() : undefined;
   const source = choice && bind ? await bind(choice) : null;
   const dueAt = prior?.dueAt ?? draft.deadline ?? now() + 120000;
   const { timing } = draft;
@@ -262,6 +264,7 @@ export async function confirmPlan(
       version,
       intent,
       intervalHours: draft.intervalHours,
+      ...(modelBinding ? { modelBinding } : {}),
       ...(outline?.deliverable ? { deliverable: outline.deliverable, focus: outline.focus } : {}),
     },
     content: choice

@@ -9,11 +9,15 @@ const text = {
   reconnect: "托管已暂停。请重新在 Mira ID 确认。",
 };
 
+export const yuan = (micro: number) =>
+  (micro / 1_000_000).toLocaleString("zh-CN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  });
 const number = (value: number) => value.toLocaleString("zh-CN");
-function MonthlyUsage({ usage }: { usage: Usage | null | undefined }) {
+export function MonthlyUsage({ usage }: { usage: Usage | null | undefined }) {
   return (
-    <section className="space-y-2 tabular-nums">
-      <h2 className="font-semibold">本月模型用量</h2>
+    <div className="space-y-2 tabular-nums">
       {usage === undefined ? (
         <p role="status">正在读取用量…</p>
       ) : usage === null ? (
@@ -30,13 +34,19 @@ function MonthlyUsage({ usage }: { usage: Usage | null | undefined }) {
             暂占 {number(usage.held)}
           </p>
           <p className="text-sm text-text-secondary">
-            自托管模型调用 {number(usage.calls)} 次 · 外部费用 0 元
+            模型调用 {number(usage.calls)} 次
             {usage.unknown > 0 && `。其中 ${number(usage.unknown)} 次用量待核实，暂占额度。`}
           </p>
+          {"spent" in usage ? (
+            <p className="text-sm text-text-secondary">
+              估算费用 ¥{yuan(usage.spent)} / ¥{yuan(usage.moneyLimit)} · 暂占 ¥
+              {yuan(usage.heldMoney)}。以服务商账单为准。
+            </p>
+          ) : null}
           <p className="text-sm text-text-secondary">每次调用先预留额度，完成后按实际用量结算。</p>
         </>
       )}
-    </section>
+    </div>
   );
 }
 export function AccountPage() {
@@ -111,7 +121,17 @@ export function AccountPanel({ session }: { session: ReturnType<typeof useAccoun
               )}
             </div>
           </div>
-          {view.account.metered && <MonthlyUsage usage={view.usage} />}
+          {view.account.metered && (
+            <section className="space-y-2">
+              <h2 className="font-semibold">本月模型用量</h2>
+              <MonthlyUsage usage={view.usage} />
+            </section>
+          )}
+          {session.workspace && view.account.modelCenter && (
+            <Link to="/settings/models" className="desk-tool omm-link">
+              模型与推理
+            </Link>
+          )}
           <div>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">已授权的服务</h2>

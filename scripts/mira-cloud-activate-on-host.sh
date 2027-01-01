@@ -95,7 +95,7 @@ if test -n "$old_release"; then
     MIRA_CLOUD_SHA="$old_release" docker compose -p mira-cloud \
       -f "$old_compose" exec -T postgres \
       pg_dump -U mira_cloud -d mira_cloud --exclude-table-data=public.omm_browsers \
-        --exclude-table-data=public.omm_terminals | gzip -1 > "$backup/db-before.sql.gz"
+        --exclude-table-data=public.omm_terminals --exclude-table-data=public.omm_model_settings | gzip -1 > "$backup/db-before.sql.gz"
     test -s "$backup/db-before.sql.gz"
     gzip -t "$backup/db-before.sql.gz"
     echo 'TX_PREUPGRADE_LOGICAL_DB_BACKUP=PASS'

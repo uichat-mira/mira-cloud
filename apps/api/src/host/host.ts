@@ -36,6 +36,7 @@ export type HostOptions = {
   serviceFetch?: McpFetch;
   monthlyTokens?: number;
   synthesize?: (owner: string) => Synthesize;
+  bindBrief?: (owner: string, revision?: number) => Promise<string>;
 };
 type Writer = Awaited<ReturnType<typeof openWriter>>;
 type Result = { occurrence: string };
@@ -272,12 +273,14 @@ export function spaceHost(
           await check();
           try {
             if (cmd.action === "confirm") {
+              const bind = options.bindBrief;
               await writer.confirm(
                 cmd.occurrence,
                 cmd.version,
                 grant.id,
                 digest(JSON.stringify([grant.id, cmd.occurrence, cmd.version])),
                 cmd.reviewed,
+                bind ? () => bind(owner, cmd.modelRevision) : undefined,
               );
             } else if (cmd.action === "schedule") {
               const plan = {

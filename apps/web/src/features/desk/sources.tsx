@@ -16,7 +16,11 @@ const names = {
   whoyou_mail_search: "收件箱主题",
   list_devices: "设备名称和在线状态",
 };
-export function readScope(s: Selection, deliverable: Candidate["outline"]["deliverable"]) {
+export function readScope(
+  s: Selection,
+  deliverable: Candidate["outline"]["deliverable"],
+  writer?: string,
+) {
   const range =
     s.tool === "list_devices"
       ? "不执行设备操作"
@@ -29,18 +33,24 @@ export function readScope(s: Selection, deliverable: Candidate["outline"]["deliv
     range,
     "每次只读最多 40 条，累计保留前 48 条新增或变更记录。",
     deliverable === "brief"
-      ? "资料、时间和本月额度充足时，最多调用一次自托管模型，生成带来源编号的晨报。无法成稿时交付资料清单，不外发。"
+      ? writer
+        ? "最多调用一次 " +
+          writer +
+          "，提供关注重点、来源标题与必要摘要。目标变化或无法成稿时交付资料清单。"
+        : "资料、时间和本月额度充足时，最多调用一次自托管模型，生成带来源编号的晨报。无法成稿时交付资料清单，不外发。"
       : "只交付资料清单，不生成分析报告，不外发。",
   ].join(" · ");
 }
 
 export function SourcePicker({
+  writer,
   briefing,
   api,
   plan,
   change,
 }: {
   api: DeskClient;
+  writer?: string | undefined;
   briefing: boolean;
   plan: Candidate;
   change: (p: Candidate) => void;
@@ -170,7 +180,7 @@ export function SourcePicker({
           </div>
           <small>
             {brief
-              ? "由自托管模型撰写，附来源编号。未能成稿时仍会整理资料清单。"
+              ? "由" + (writer ?? "自托管模型") + "撰写，附来源编号。未能成稿时仍会整理资料清单。"
               : "仅整理新资料和变更，交付时不调用模型。"}
           </small>
         </div>

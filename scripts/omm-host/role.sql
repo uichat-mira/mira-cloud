@@ -18,7 +18,7 @@ $setup$;
 
 GRANT USAGE ON SCHEMA public TO omm_api;
 GRANT SELECT, INSERT, UPDATE ON public.omm_spaces,
-  public.omm_wakes, public.omm_charges TO omm_api;
+  public.omm_wakes, public.omm_charges, public.omm_model_settings TO omm_api;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.omm_browsers, public.omm_terminals TO omm_api;
 GRANT SELECT ON public.omm_host_inventory TO omm_api;
 

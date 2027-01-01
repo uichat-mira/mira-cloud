@@ -50,6 +50,7 @@ export const command = z.discriminatedUnion("action", [
       occurrence: id,
       version: version.positive(),
       reviewed: z.literal(true).optional(),
+      modelRevision: z.int().nonnegative().optional(),
     })
     .strict(),
   z.object({ action: z.enum(["pause", "resume", "end"]), occurrence }).strict(),
