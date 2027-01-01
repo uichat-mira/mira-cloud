@@ -7,7 +7,21 @@ sha="${1:?40-char release SHA required}"
 [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || exit 2
 [[ "$(id -u)" -eq 0 && "$(hostname)" = "VM-0-17-ubuntu" ]] || exit 3
 root=/opt/mira-cloud
+mode=${2:-public}
+case "$mode" in public|rehearse|private) ;; *) exit 2 ;; esac
+exec 9>"$root/private.lock"
+flock -n 9
 bundle="$root/staging/$sha"
+release="$sha"
+old_mode=public
+if [[ -e "$root/private" ]]; then
+  [[ "$mode" != public ]] || { echo "Private installation requires an explicit private release" >&2; exit 1; }
+  if [[ -f "$root/private/state" ]]; then
+    old_mode=$(cat "$root/private/state")
+    [[ "$old_mode" == private || "$old_mode" == rehearse ]]
+  fi
+fi
+if [[ "$mode" != public ]]; then release="$sha-$mode"; fi
 www=/srv/www/cloud.tomzlab.cn
 caddy_file=/etc/caddy/Caddyfile
 site_file=/etc/caddy/sites/mira-cloud.caddy
@@ -35,18 +49,22 @@ chown 0:45045 "$root/secrets/db_password"
 chmod 0640 "$root/secrets/db_password"
 test "$(stat -c '%a' "$root/secrets/db_password")" = 640
 export MIRA_CLOUD_SHA="$sha"
+if [[ "$mode" != public ]]; then
+  bash "$bundle/source/scripts/omm-host/prepare.sh" "$sha" "$mode"
+  compose="$bundle/$mode.json"
+fi
 docker compose -p mira-cloud -f "$compose" config --quiet
 
 test -f "$caddy_file"
 test "$(systemctl is-active caddy)" = active
 caddy validate --config "$caddy_file" --adapter caddyfile >/dev/null
-test ! -e "$www/releases/$sha" || test -f "$www/releases/$sha/index.html"
-if test ! -f "$www/releases/$sha/index.html"; then
-  mkdir -p "$www/releases/$sha"
-  tar -xzf web.tar.gz -C "$www/releases/$sha"
+test ! -e "$www/releases/$release" || test -f "$www/releases/$release/index.html"
+if test ! -f "$www/releases/$release/index.html"; then
+  mkdir -p "$www/releases/$release"
+  tar -xzf web.tar.gz -C "$www/releases/$release"
 fi
-test -f "$www/releases/$sha/index.html"
-chmod -R a+rX "$www/releases/$sha"
+test -f "$www/releases/$release/index.html"
+chmod -R a+rX "$www/releases/$release"
 # Image is built from the exact pinned prod commit on this host.
 docker image inspect "mira-cloud-api:$sha" >/dev/null
 
@@ -65,13 +83,23 @@ old_web="$(readlink -f "$www/current" 2>/dev/null || true)"
 old_release="$(cat "$root/current-release" 2>/dev/null || true)"
 if test -n "$old_release"; then
   [[ "$old_release" =~ ^[a-f0-9]{40}$ ]] || exit 1
-  test -f "$root/staging/$old_release/compose.yaml"
-  MIRA_CLOUD_SHA="$old_release" docker compose -p mira-cloud \
-    -f "$root/staging/$old_release/compose.yaml" exec -T postgres \
-    pg_dump -U mira_cloud -d mira_cloud | gzip -1 > "$backup/db-before.sql.gz"
-  test -s "$backup/db-before.sql.gz"
-  gzip -t "$backup/db-before.sql.gz"
-  echo 'TX_PREUPGRADE_LOGICAL_DB_BACKUP=PASS'
+  old_compose="$root/staging/$old_release/compose.yaml"
+  if [[ "$old_mode" != public ]]; then
+    old_compose="$root/staging/$old_release/$old_mode.json"
+    test -s "$old_compose"
+    if [[ "$old_mode" == private ]]; then
+      bash "$root/staging/$old_release/source/scripts/omm-recovery/host-backup.sh" "$old_release"
+    fi
+  else
+    test -f "$old_compose"
+    MIRA_CLOUD_SHA="$old_release" docker compose -p mira-cloud \
+      -f "$old_compose" exec -T postgres \
+      pg_dump -U mira_cloud -d mira_cloud --exclude-table-data=public.omm_browsers \
+        --exclude-table-data=public.omm_terminals | gzip -1 > "$backup/db-before.sql.gz"
+    test -s "$backup/db-before.sql.gz"
+    gzip -t "$backup/db-before.sql.gz"
+    echo 'TX_PREUPGRADE_LOGICAL_DB_BACKUP=PASS'
+  fi
 fi
 
 apply_caddy_config() {
@@ -102,9 +130,12 @@ rollback() {
   else
     rm -f "$www/current"
   fi
+  if [[ -e "$backup/admission.before" ]]; then
+    cp -a "$backup/admission.before" "$root/secrets/omm_admission"
+  fi
   if test -n "$old_release"; then
     MIRA_CLOUD_SHA="$old_release" docker compose -p mira-cloud \
-      -f "$root/staging/$old_release/compose.yaml" up -d api || true
+      -f "$old_compose" up -d --force-recreate --no-deps api || echo TX_API_ROLLBACK_FAILED >&2
   else
     docker compose -p mira-cloud -f "$compose" stop api >/dev/null 2>&1 || true
   fi
@@ -120,8 +151,25 @@ trap rollback ERR
 
 docker compose -p mira-cloud -f "$compose" up -d postgres
 docker compose -p mira-cloud -f "$compose" --profile migration run --rm migrate
-docker compose -p mira-cloud -f "$compose" up -d --no-deps api
-for i in $(seq 1 40); do
+if [[ "$mode" != public ]]; then
+  role="$bundle/source/scripts/omm-host/role.sh"
+  if [[ "$old_mode" == public ]]; then
+    # Initial conversion of a public demo instance, never an existing tenant.
+    count=$(docker compose -p mira-cloud -f "$compose" exec -T postgres \
+      psql -XAtq -v ON_ERROR_STOP=1 -U mira_cloud -d mira_cloud -c 'SELECT count(*) FROM omm_spaces')
+    [[ "$count" == 0 ]]
+    bash "$role" provision "$compose" < "$root/secrets/omm_db_password"
+  fi
+  bash "$role" verify "$compose"
+  if [[ "$mode" == private && "$old_mode" == rehearse ]]; then
+    bash "$bundle/source/scripts/omm-host/timer.sh" "$sha"
+    touch "$root/private/admitted"
+    cp -a "$root/secrets/omm_admission" "$backup/admission.before"
+    mv "$root/secrets/.next-admission" "$root/secrets/omm_admission"
+  fi
+fi
+docker compose -p mira-cloud -f "$compose" up -d --force-recreate --no-deps api
+for _ in $(seq 1 40); do
   if curl --noproxy '*' --fail --silent --show-error --max-time 3 \
       http://127.0.0.1:34170/api/v1/ready >/dev/null 2>&1; then break; fi
   sleep 2
@@ -130,6 +178,11 @@ curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:34170/api/v1/health |
   grep -Fq '"status":"alive"'
 curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:34170/api/v1/ready |
   grep -Fq '"status":"ready"'
+if [[ "$mode" != public ]]; then
+  [[ "$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' \
+    http://127.0.0.1:34170/api/v1/session)" == 401 ]]
+  echo TX_PRIVATE_API_SESSION_GUARD=PASS
+fi
 echo 'TX_DOCKER_API_AND_POSTGRESQL_READY=PASS'
 
 cp -a cloud.tomzlab.cn.caddy "$site_file"
@@ -142,10 +195,17 @@ if ! grep -Fq "$marker" "$caddy_file"; then
   printf '\n%s\nimport %s\n' "$marker" "$site_file" >> "$caddy_file"
 fi
 caddy validate --config "$caddy_file" --adapter caddyfile >/dev/null
-ln -sfn "$www/releases/$sha" "$www/current.next"
+ln -sfn "$www/releases/$release" "$www/current.next"
 mv -Tf "$www/current.next" "$www/current"
 apply_caddy_config
 
+if [[ "$old_mode" == private ]]; then
+  bash "$bundle/source/scripts/omm-host/timer.sh" "$sha"
+fi
+if [[ "$mode" != public ]]; then
+  printf '%s\n' "$mode" > "$root/private/next"
+  mv "$root/private/next" "$root/private/state"
+fi
 printf '%s\n' "$sha" > "$root/current-release"
 chmod 0600 "$root/current-release"
 echo "TX_DEPLOYED_SOURCE_SHA=$sha"

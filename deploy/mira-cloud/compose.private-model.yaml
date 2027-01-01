@@ -1,0 +1,12 @@
+# Additional opt-in after compose.private.yaml. Provides no remote model endpoint.
+services:
+  api:
+    environment:
+      OMM_SERVER_MODEL: ${OMM_SERVER_MODEL:?Local model ID required}
+      OMM_SERVER_MODEL_KEY_FILE: /run/secrets/omm_model_key
+    secrets:
+      - omm_model_key
+
+secrets:
+  omm_model_key:
+    file: /opt/mira-cloud/secrets/omm_model_key

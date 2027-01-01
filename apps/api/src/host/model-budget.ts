@@ -1,4 +1,4 @@
-import type { LanguageModel } from "@mira-cloud/omm-runtime";
+import { modelLimits, type LanguageModel } from "@mira-cloud/omm-runtime";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { charges } from "../db/schema.js";
 import type { Store } from "../identity/store.js";
@@ -12,8 +12,8 @@ import {
   type ChargeTx,
 } from "./usage.js";
 
-// Match the loopback model's entire context, including its generated response.
-const reservedTokens = 4096;
+// Both transports cap the complete request, including generated tokens.
+const reservedTokens = modelLimits.context;
 
 async function totals(tx: ChargeTx, owner: string, period: string, limit: number) {
   const [row] = await tx
@@ -62,8 +62,9 @@ export function modelBudget(db: Pick<Store, "scoped">, now: () => number, limit 
       async generate(request) {
         request.signal.throwIfAborted();
         await reserve(a, model.name, request.signal);
+        let result;
         try {
-          const result = await model.generate(request);
+          result = await model.generate(request);
           const { inputTokens, outputTokens } = result;
           if (![inputTokens, outputTokens].every((n) => Number.isSafeInteger(n) && n > 0))
             throw new Pending();
@@ -76,11 +77,18 @@ export function modelBudget(db: Pick<Store, "scoped">, now: () => number, limit 
               .returning({ state: charges.state }),
           );
           if (!rows.length) throw new Pending();
-          return result;
         } catch (error) {
           await db.scoped(a, (tx) => tx.update(charges).set({ state: "unknown" }).where(pending));
           throw error;
         }
+        // A misconfigured provider can exceed the agreed context. Keep the
+        // observed usage settled, but never publish an over-limit result.
+        if (
+          result.inputTokens + result.outputTokens > reservedTokens ||
+          result.outputTokens > modelLimits.output
+        )
+          throw new Limit();
+        return result;
       },
     };
   }

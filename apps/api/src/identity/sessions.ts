@@ -14,6 +14,7 @@ import {
   Expired,
   flow,
   ownerOf,
+  requireAdmission,
   random,
   tokens,
   type Configuration,
@@ -50,8 +51,10 @@ export function sessions(
     const r = await get(slot);
     if (!r?.binding || (epoch !== undefined && digest(r.binding) !== epoch)) throw new Expired();
     const t = interactive(slot, r.binding);
+    const owner = ownerOf(t);
+    requireAdmission(config, owner);
     await api.verify(t);
-    return { t, owner: ownerOf(t), binding: r.binding };
+    return { t, owner, binding: r.binding };
   }
   async function check(slot: string, binding: string) {
     if ((await get(slot))?.binding !== binding) throw new Expired();
@@ -114,6 +117,7 @@ export function sessions(
     const owner = ownerOf(t);
     let replaced: Tokens | undefined;
     try {
+      requireAdmission(config, owner);
       if (binding) {
         const login = interactive(slot, binding);
         if (ownerOf(login) !== owner) throw new Expired();
@@ -192,7 +196,7 @@ export function sessions(
     const hosting = await hosted.status(owner);
     await check(slot, binding);
     return {
-      ...(host ? { isolatedHost: true } : {}),
+      ...(host ? (config.admission ? { privateHost: true } : { isolatedHost: true }) : {}),
       subject: t.subject,
       epoch: digest(binding),
       expiresAt: t.expiresAt,

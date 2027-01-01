@@ -1,3 +1,4 @@
+import type { Snapshot } from "./host/snapshot.js";
 import { routes, type Identity } from "./identity/routes.js";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -21,6 +22,7 @@ function parseQuery(url: string): Record<string, string> {
 }
 
 export interface AppDependencies {
+  snapshot?: Snapshot | undefined;
   identity?: Identity | undefined;
   databaseReady?: () => Promise<boolean>;
 }
@@ -103,6 +105,8 @@ export function createApp(deps: AppDependencies = {}): Hono<Env> {
     );
   });
 
+  const receive = deps.snapshot;
+  if (receive) app.get("/api/v1/ops/snapshot", (c) => receive(c.req.header("authorization")));
   if (deps.identity) app.route("/api/v1", routes(deps.identity));
   else
     app.get("/api/v1/session", (c) => {

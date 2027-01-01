@@ -11,7 +11,14 @@ const targets = z.array(z.object({ owner: z.string().regex(/^[0-9a-f]{64}$/), sp
 const free = sql`(${wakes.writer} is null or ${wakes.until} <= clock_timestamp())`;
 const lifetime = sql`clock_timestamp()+ interval '20 seconds'`;
 
-export function wakeIndex(db: Store, node: string, now: () => number) {
+export function wakeIndex(
+  db: Store,
+  node: string,
+  now: () => number,
+  admission?: ReadonlySet<string>,
+) {
+  // Filter before LIMIT, so a removed account cannot starve eligible owners.
+  const admitted = admission ? sql`and i.owner = any(${sql.param([...admission])}::text[])` : sql``;
   const scope = { node };
   const byId = (id: string) => and(eq(wakes.spaceId, id), eq(wakes.node, node));
   const owned = (r: Lease) =>
@@ -35,7 +42,7 @@ export function wakeIndex(db: Store, node: string, now: () => number) {
     return db.scoped(scope, async (tx) => {
       const rows = await tx.execute(sql`insert into omm_wakes(space_id,node)
        select i.id,i.node from omm_host_inventory i left join omm_wakes w on i.id=w.space_id
-       where i.node=${node} and w.space_id is null order by i.id limit ${limit}
+       where i.node=${node} ${admitted} and w.space_id is null order by i.id limit ${limit}
        on conflict do nothing returning space_id`);
       return rows.rows.length;
     });
@@ -45,7 +52,7 @@ export function wakeIndex(db: Store, node: string, now: () => number) {
       const at = new Date(now());
       const result = await tx.execute(sql`select i.owner,w.space_id as "spaceId"
         from omm_wakes w join omm_host_inventory i on w.space_id=i.id and w.node=i.node
-        where w.node=${node} and (w.writer is null or w.lease_until<=clock_timestamp())
+        where w.node=${node} ${admitted} and (w.writer is null or w.lease_until<=clock_timestamp())
           and (w.dirty or w.next_wake_at <= ${at})
           and (w.retry_at is null or w.retry_at <= ${at})
         order by coalesce(w.retry_at,w.next_wake_at,'-infinity'::timestamptz),w.space_id limit ${limit}`);

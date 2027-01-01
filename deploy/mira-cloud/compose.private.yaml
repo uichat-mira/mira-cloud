@@ -1,0 +1,43 @@
+# Explicit opt-in only. Compose >= 2.24.4. Do not rename this to an auto-loaded override.
+services:
+  api:
+    # The default entrypoint constructs an owner URL. It must never run here.
+    entrypoint: ["node", "dist/server.js"]
+    command: []
+    group_add: !override ["45046"]
+    secrets: !override
+      - omm_db_password
+      - mira_cloud_key
+      - omm_seal_key
+      - omm_admission
+    volumes:
+      - type: bind
+        source: /opt/mira-cloud/private/spaces
+        target: /var/lib/omm/spaces
+        bind:
+          create_host_path: false
+    environment:
+      OMM_HOST: private
+      OMM_IDENTITY: "on"
+      OMM_ORIGIN: ${OMM_ORIGIN:?Public HTTPS origin required}
+      MIRA_AUTH_ORIGIN: ${MIRA_AUTH_ORIGIN:?Approved HTTPS issuer required}
+      MIRA_CLOUD_CLIENT: ${MIRA_CLOUD_CLIENT:?First-party cloud client required}
+      MIRA_CLOUD_DEPLOYMENT: ${MIRA_CLOUD_DEPLOYMENT:?Approved deployment required}
+      OMM_NODE: ${OMM_NODE:?Pinned node required}
+      OMM_VOLUME: ${OMM_VOLUME:?Mounted volume UUID required}
+      OMM_SPACE_ROOT: /var/lib/omm/spaces
+      OMM_DB_PASSWORD_FILE: /run/secrets/omm_db_password
+      MIRA_CLOUD_KEY_FILE: /run/secrets/mira_cloud_key
+      OMM_SEAL_KEY_FILE: /run/secrets/omm_seal_key
+      OMM_ADMISSION_FILE: /run/secrets/omm_admission
+      OMM_MONTHLY_TOKENS: "${OMM_MONTHLY_TOKENS:-1000000}"
+
+secrets:
+  omm_db_password:
+    file: /opt/mira-cloud/secrets/omm_db_password
+  mira_cloud_key:
+    file: /opt/mira-cloud/secrets/mira_cloud_key
+  omm_seal_key:
+    file: /opt/mira-cloud/secrets/omm_seal_key
+  omm_admission:
+    file: /opt/mira-cloud/secrets/omm_admission
