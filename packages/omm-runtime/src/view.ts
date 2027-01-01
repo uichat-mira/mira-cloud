@@ -101,6 +101,11 @@ export async function ensureSpace(v: Volume, s: Space) {
   (await verified(file, s)).close();
 }
 
+export async function readOnlySpace(v: Volume, s: Space) {
+  if (!s.active) throw fail();
+  return verified(await location(v, s), s);
+}
+
 export async function exclusive(v: Volume, s: Space) {
   if (!s.active) throw new Error("Inactive space");
   await ensureSpace(v, s);

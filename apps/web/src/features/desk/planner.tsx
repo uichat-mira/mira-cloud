@@ -23,7 +23,7 @@ type Props = ComposeProps & {
   manual: (text: string) => void;
 };
 export function Planner({
-  editor: { draft, source, review },
+  editor: { draft, source, review, initialText },
   api,
   hosted,
   close,
@@ -45,7 +45,7 @@ export function Planner({
       }
     : undefined;
   const [occurrence] = useState(() => draft?.occurrence ?? "work-" + crypto.randomUUID());
-  const [intent, setIntent] = useState(draft?.intent ?? "");
+  const [intent, setIntent] = useState(draft?.intent ?? initialText ?? "");
   const [current, setCurrent] = useState<Candidate | undefined>(initial);
   const [proposal, setProposal] = useState<Candidate>();
   const [reply, setReply] = useState("");

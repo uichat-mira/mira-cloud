@@ -7,7 +7,7 @@ export class ModelUnavailable extends Error {}
 export const revision = z.int().min(0).max(2147483646);
 const role = z.enum(["default", "light", "deep"]);
 export type Role = z.infer<typeof role>;
-export type Scene = "plan" | "brief";
+export type Scene = "chat" | "plan" | "brief";
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}$/);
 const price = z
   .number()
@@ -48,9 +48,11 @@ export const probe = discovery.extend({ modelId: id, requestId: z.uuid() });
 const binding = z.strictObject({ providerId: z.uuid(), modelId: id }).nullable();
 const options = {
   roles: z.strictObject({ default: binding, light: binding, deep: binding }),
-  routes: z.strictObject({ plan: role, brief: role }),
+  routes: z.strictObject({ chat: role.default("default"), plan: role, brief: role }),
   tokenLimit: z.int().nonnegative(),
   moneyLimit: z.int().min(0).max(1_000_000_000),
+  // A saved 07 profile grants no permission to send conversations.
+  allowChat: z.boolean().default(false),
   allowPlanning: z.boolean(),
   allowBriefing: z.boolean(),
 };
@@ -68,9 +70,10 @@ export function initial(tokenLimit: number): Settings {
     revision: 0,
     providers: [],
     roles: { default: null, light: null, deep: null },
-    routes: { plan: "default", brief: "default" },
+    routes: { chat: "default", plan: "default", brief: "default" },
     tokenLimit,
     moneyLimit: 0,
+    allowChat: false,
     allowPlanning: false,
     allowBriefing: false,
   };
@@ -84,7 +87,12 @@ export function target(settings: Settings, providerId: string, modelId: string) 
 }
 
 export function selected(settings: Settings, scene: Scene) {
-  if (!(scene === "plan" ? settings.allowPlanning : settings.allowBriefing)) return;
+  const enabled = {
+    chat: settings.allowChat,
+    plan: settings.allowPlanning,
+    brief: settings.allowBriefing,
+  };
+  if (!enabled[scene]) return;
   const slot = settings.routes[scene];
   const bound = settings.roles[slot];
   if (!bound) throw new InvalidSettings();
@@ -135,6 +143,7 @@ export function updateSettings(
   if (providers.some((p) => publicFields.includes(p.apiKey))) throw new InvalidSettings();
   const next = { ...options, providers, revision: base + 1 };
   for (const b of Object.values(next.roles)) if (b) target(next, b.providerId, b.modelId);
+  selected(next, "chat");
   selected(next, "plan");
   selected(next, "brief");
   return next;

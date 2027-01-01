@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import type { SpaceHost } from "../host/host.js";
+import { chatCommand, conversations } from "./chat.js";
 import { bodyLimit } from "hono/body-limit";
 import { Limit, Pending } from "../host/usage.js";
 import { Busy } from "../host/queue.js";
@@ -8,7 +10,12 @@ import { discovery, probe, submission, InvalidSettings } from "./contract.js";
 import type { ModelCenter } from "./center.js";
 
 type Environment = { Variables: { slot: string; epoch: string; requestId: string } };
-export function modelRoutes(center: ModelCenter, api: ReturnType<typeof sessions>) {
+export function modelRoutes(
+  center: ModelCenter,
+  api: ReturnType<typeof sessions>,
+  host: SpaceHost,
+) {
+  const chat = conversations(center, host);
   const app = new Hono<Environment>();
   app.use(
     "*",
@@ -40,6 +47,16 @@ export function modelRoutes(center: ModelCenter, api: ReturnType<typeof sessions
     if (!parsed.success) throw new InvalidSettings();
     const actor = await api.prepare(c.get("slot"), c.get("epoch"), null);
     return c.json(await center.discover(actor, parsed.data, c.req.raw.signal));
+  });
+  app.get("/chat", async (c) => {
+    const actor = await api.prepare(c.get("slot"), c.get("epoch"), null);
+    return c.json(await chat.read(actor));
+  });
+  app.post("/chat", async (c) => {
+    const parsed = chatCommand.safeParse(await c.req.json<unknown>().catch(() => null));
+    if (!parsed.success) throw new InvalidSettings();
+    const actor = await api.prepare(c.get("slot"), c.get("epoch"), null);
+    return c.json(await chat.change(actor, parsed.data, c.req.raw.signal));
   });
   app.post("/probe", async (c) => {
     const parsed = probe.safeParse(await c.req.json<unknown>().catch(() => null));

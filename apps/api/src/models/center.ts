@@ -46,12 +46,16 @@ export function modelCenter(
 
   async function describe(owner: string) {
     const s = await repository.load(owner);
+    const chat = selected(s, "chat");
     const plan = selected(s, "plan");
     const brief = selected(s, "brief");
     return {
       modelCenter: true,
       modelRevision: s.revision,
       metered: true,
+      ...(chat && endpoints.includes(chat.provider.baseUrl)
+        ? { chatModel: chat.model.id, chatProvider: chat.provider.name }
+        : {}),
       ...(plan && endpoints.includes(plan.provider.baseUrl)
         ? { planner: plan.model.id, planProvider: plan.provider.name }
         : {}),
@@ -137,11 +141,14 @@ export function modelCenter(
     owner: string,
     occurrence: string,
     purpose:
-      | { scene: "plan"; revision: number | undefined; valid: () => Promise<void> }
+      | { scene: "plan" | "chat"; revision: number | undefined; valid: () => Promise<void> }
       | { scene: "brief"; binding: string | undefined },
-  ): Promise<{ model: LanguageModel; context: number }> {
-    if (purpose.scene === "plan" && purpose.revision === undefined) throw new Changed();
-    const s = await repository.load(owner, purpose.scene === "plan" ? purpose.revision : undefined);
+  ): Promise<{ model: LanguageModel; context: number; binding: string }> {
+    if (purpose.scene !== "brief" && purpose.revision === undefined) throw new Changed();
+    const s = await repository.load(
+      owner,
+      purpose.scene === "brief" ? undefined : purpose.revision,
+    );
     const choice = selected(s, purpose.scene);
     if (!choice || (purpose.scene === "brief" && destination(choice) !== purpose.binding))
       throw new Changed();
@@ -149,13 +156,16 @@ export function modelCenter(
       owner,
       s,
       choice.provider,
-      purpose.scene === "plan" ? purpose.valid : undefined,
+      purpose.scene === "brief" ? undefined : purpose.valid,
     );
     const model = meteredModel(meter, owner, occurrence, purpose.scene, s, choice, send);
-    return { model, context: choice.model.context };
+    return { model, context: choice.model.context, binding: destination(choice) };
   }
   return {
     ready: repository.ready,
+    async checkRevision(owner: string, revision: number) {
+      await repository.load(owner, revision);
+    },
     view,
     describe,
     summary,

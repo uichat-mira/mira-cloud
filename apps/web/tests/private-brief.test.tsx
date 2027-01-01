@@ -106,6 +106,7 @@ it.each(["written", "limit"] as const)(
       </MemoryRouter>,
     );
     expect(await screen.findByText(body)).toBeInTheDocument();
+    expect(screen.getByText(outline.goal)).toBeVisible();
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       written ? "私人晨报" : "资料清单",
     );

@@ -33,7 +33,8 @@ const data: Settings = {
   providers: [provider],
   endpoints,
   roles: { default: binding, light: null, deep: null },
-  routes: { plan: "default", brief: "default" },
+  routes: { chat: "default", plan: "default", brief: "default" },
+  allowChat: false,
   tokenLimit: 90000,
   moneyLimit: 1000000,
   allowPlanning: true,
@@ -259,6 +260,22 @@ it("requires fresh consent only for reassigned scenes and sends the selected bin
     routes: { plan: "light" },
     allowPlanning: false,
     allowBriefing: true,
+  });
+});
+
+it("requires a separate chat grant and never infers it from planning", async () => {
+  const { request, user, click } = setup(Response.json(data));
+  await click("分配模型");
+  const chat = screen.getByLabelText("允许私人对话");
+  expect(chat).not.toBeChecked();
+  await user.click(chat);
+  await click("保存分配");
+  await screen.findByText(/已保存到当前私人空间/);
+  expect(JSON.parse(request.mock.calls[2]![1].body)).toMatchObject({
+    allowChat: true,
+    allowPlanning: true,
+    allowBriefing: true,
+    routes: { chat: "default" },
   });
 });
 

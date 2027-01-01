@@ -75,6 +75,9 @@ function Artifact({ item, api, refresh, compose }: Props) {
             ? "晨间检查摘要"
             : "给自己的信"}
       </h1>
+      {item.outline?.selection && (
+        <p className="mb-2 text-base font-medium wrap-anywhere">{item.outline.goal}</p>
+      )}
       <p>
         实际交付于 {stamp(deliveredAt!)} · 第 {version} 版
       </p>

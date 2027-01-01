@@ -1,5 +1,24 @@
 import { z } from "zod";
 
+const chat = z.object({
+  version: z.int().nonnegative(),
+  turns: z
+    .array(
+      z.object({
+        question: z.string(),
+        answer: z.string(),
+        intent: z.string(),
+        model: z.string(),
+        modelRevision: z.int().nonnegative(),
+        contextTurns: z.int().nonnegative(),
+        input: z.int().positive(),
+        output: z.int().positive(),
+      }),
+    )
+    .max(40),
+});
+export type Chat = z.infer<typeof chat>;
+
 const id = z.string().regex(/^work-[0-9a-f-]{36}$/);
 const tool = z.enum(["guanlan_news_recent", "whoyou_mail_search", "list_devices"]);
 const service = z.object({
@@ -151,6 +170,15 @@ export function client(epoch: string, expired: () => void, modelRevision?: numbe
       const reason = z
         .object({ error: z.object({ code: z.string() }) })
         .safeParse(await response.json().catch(() => null));
+      if (path === "models/chat") {
+        if (response.status === 429)
+          throw new Rejected("额度不足或内容超出模型窗口。请核对预算，或缩短消息。");
+        if (response.status === 409)
+          throw new Rejected("对话或模型设置已变化。请刷新工作台，核对记录后再发送。");
+        if (reason.data?.error.code === "MODEL_BUSY")
+          throw new Rejected("模型正在处理其他请求，请稍后再试。");
+        throw new Rejected("未能确认结果，请重新读取对话并核对用量。");
+      }
       if (reason.data?.error.code === "REAUTHORIZE")
         throw new Rejected("请在私人空间重新确认离线托管，再核对这份委托。");
       if (response.status === 409)
@@ -166,6 +194,17 @@ export function client(epoch: string, expired: () => void, modelRevision?: numbe
     return raw;
   }
   return {
+    async conversation(signal: AbortSignal, edit?: { version: number; message?: string }) {
+      const body =
+        edit === undefined
+          ? undefined
+          : edit.message === undefined
+            ? { action: "clear", version: edit.version }
+            : { action: "send", revision: modelRevision, requestId: crypto.randomUUID(), ...edit };
+      const value = chat.parse(await request("models/chat", body, signal));
+      signal.throwIfAborted();
+      return value;
+    },
     async services(signal: AbortSignal) {
       return z
         .object({ services: z.array(service) })

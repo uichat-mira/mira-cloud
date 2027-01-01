@@ -25,9 +25,10 @@ export const settings = z.object({
   hostTokenLimit: count,
   providers: z.array(provider).max(8),
   roles: z.record(roles, binding.nullable()),
-  routes: z.object({ plan: roles, brief: roles }),
+  routes: z.object({ chat: roles.default("default"), plan: roles, brief: roles }),
   tokenLimit: count,
   moneyLimit: count,
+  allowChat: z.boolean().default(false),
   allowPlanning: z.boolean(),
   allowBriefing: z.boolean(),
   usage: meteredUsage,
@@ -48,7 +49,10 @@ export type Provider = z.infer<typeof provider>;
 export type Entry = z.infer<typeof entry>;
 export type Role = z.infer<typeof roles>;
 export type Binding = z.infer<typeof binding>;
-export type Policy = Pick<Settings, "roles" | "routes" | "allowPlanning" | "allowBriefing">;
+export type Policy = Pick<
+  Settings,
+  "roles" | "routes" | "allowChat" | "allowPlanning" | "allowBriefing"
+>;
 export type Update = Partial<Policy & Pick<Settings, "tokenLimit" | "moneyLimit" | "providers">>;
 export type NewKey = { providerId: string; apiKey: string };
 export const roleNames = { default: "默认模型", light: "轻量模型", deep: "深度思考模型" };
@@ -61,6 +65,7 @@ export function payload(current: Settings, update: Update, key?: NewKey) {
     routes,
     tokenLimit,
     moneyLimit,
+    allowChat,
     allowPlanning,
     allowBriefing,
   } = { ...current, ...update };
@@ -70,6 +75,7 @@ export function payload(current: Settings, update: Update, key?: NewKey) {
     routes,
     tokenLimit,
     moneyLimit,
+    allowChat,
     allowPlanning,
     allowBriefing,
     providers: providers.map(({ id, name, baseUrl, models }) => ({
@@ -82,7 +88,7 @@ export function payload(current: Settings, update: Update, key?: NewKey) {
   };
 }
 
-export function bindingOf(policy: Policy, scene: "plan" | "brief") {
+export function bindingOf(policy: Policy, scene: keyof Policy["routes"]) {
   return policy.roles[policy.routes[scene]];
 }
 
@@ -115,13 +121,14 @@ export function reconcileProviders(current: Settings, providers: Provider[], cha
     const source = providers.find((p) => p.id === chosen.providerId);
     if (!source?.models.some((m) => m.id === chosen.modelId)) roles[key] = null;
   }
-  const canRetain = (scene: "plan" | "brief") => {
+  const canRetain = (scene: keyof Policy["routes"]) => {
     const binding = roles[current.routes[scene]];
     return !!binding && binding.providerId !== changedId;
   };
   return {
     providers,
     roles,
+    allowChat: current.allowChat && canRetain("chat"),
     allowPlanning: current.allowPlanning && canRetain("plan"),
     allowBriefing: current.allowBriefing && canRetain("brief"),
   };
