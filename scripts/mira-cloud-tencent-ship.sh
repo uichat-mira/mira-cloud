@@ -3,6 +3,8 @@
 # This intentionally transfers no Docker image archive over SCP.
 set -Eeuo pipefail
 umask 077
+mode="${OMM_RELEASE_MODE:-public}"
+case "$mode" in public|rehearse|private) ;; *) exit 2 ;; esac
 
 sha="${GITHUB_SHA:?}"
 [[ "$GITHUB_REF" = refs/heads/prod && "$sha" =~ ^[a-f0-9]{40}$ ]] || exit 2
@@ -48,11 +50,33 @@ echo 'TX_SMALL_SOURCE_ARCHIVE_TRANSFER=PASS'
 
 # Pull pinned Docker Official Images from ECR Public: Docker Hub times out on this VPS.
 # Only runtime base images and npm dependencies are downloaded; VPS caches them.
-sshpass -e ssh -p 22 "${ssh_args[@]}" "$remote" "bash -se -- '$sha' '$archive_digest'" <<'REMOTE'
+# The protected runner forwards setup values over the pinned channel only.
+# Never interpolate credentials in the remote command, environment or archive.
+if [[ "$mode" != public ]]; then
+  [[ "$OMM_CLOUD_KEY" =~ ^[a-zA-Z0-9_-]{43}$ ]]
+  for value in "$OMM_BACKUP_KEY_HEX" "$OMM_DRILL_KEY_HEX" "$OMM_PULL_SHA256"; do
+    [[ "$value" =~ ^[a-f0-9]{64}$ ]]
+  done
+  [[ "$OMM_BACKUP_KEY_HEX" != "$OMM_DRILL_KEY_HEX" ]]
+  if [[ "$mode" == private ]]; then
+    [[ "$OMM_OWNER_SHA256" =~ ^[a-f0-9]{64}$ ]]
+    [[ -z "$OMM_RESTORED_ARCHIVE" || "$OMM_RESTORED_ARCHIVE" =~ ^[a-f0-9]{64}$ ]]
+  else
+    OMM_OWNER_SHA256=
+    OMM_RESTORED_ARCHIVE=
+  fi
+  printf '%s\n' "$OMM_CLOUD_KEY" "$OMM_BACKUP_KEY_HEX" "$OMM_DRILL_KEY_HEX" \
+    "$OMM_PULL_SHA256" "$OMM_OWNER_SHA256" "$OMM_RESTORED_ARCHIVE" |
+    sshpass -e ssh -p 22 "${ssh_args[@]}" "$remote" \
+      "umask 077; cat > /opt/mira-cloud/staging/$sha/.private-input"
+fi
+sshpass -e ssh -p 22 "${ssh_args[@]}" "$remote" "bash -se -- '$sha' '$archive_digest' '$mode'" <<'REMOTE'
 set -Eeuo pipefail
 umask 077
 sha="$1"
 expected_source_digest="$2"
+mode="$3"
+trap 'rm -f "/opt/mira-cloud/staging/$sha/.private-input"' EXIT
 [[ "$sha" =~ ^[a-f0-9]{40}$ && "$expected_source_digest" =~ ^[a-f0-9]{64}$ ]] || exit 2
 test "$(id -u)" -eq 0
 test "$(hostname)" = VM-0-17-ubuntu
@@ -103,19 +127,31 @@ test -f "$repo/apps/web/dist/index.html"
 echo 'TX_ON_HOST_WEB_BUILD=PASS'
 
 # Build small activation bundle on-host, with no docker-save/SCP.
-tar -czf "$bundle/web.tar.gz" -C "$repo/apps/web/dist" .
+web="$repo/apps/web/dist"
+if [[ "$mode" != public ]]; then
+  docker build --build-arg API_IMAGE="mira-cloud-api:$sha" -f "$repo/scripts/omm-recovery/Dockerfile" \
+    -t "mira-cloud-recovery:$sha" "$repo"
+fi
+if [[ "$mode" == private ]]; then
+  web=$(mktemp -d "$bundle/private-web.XXXXXX")
+  docker run --rm --network none --user 0:0 --entrypoint node -v "$repo:/workspace:ro" \
+    -v "$web:/output" -w /workspace "mira-cloud-api:$sha" \
+    scripts/omm-web-entry.mjs apps/web/dist/index.html /output/index.html
+fi
+cp "$web/index.html" "$bundle/expected.html"
+tar -czf "$bundle/web.tar.gz" -C "$web" .
 cp "$repo/deploy/mira-cloud/compose.yaml" "$bundle/compose.yaml"
 cp "$repo/deploy/mira-cloud/cloud.tomzlab.cn.caddy" "$bundle/cloud.tomzlab.cn.caddy"
 cp "$repo/scripts/mira-cloud-activate-on-host.sh" "$bundle/activate.sh"
 (cd "$bundle" && sha256sum web.tar.gz compose.yaml cloud.tomzlab.cn.caddy \
   activate.sh > checksums.sha256 && sha256sum -c checksums.sha256 >/dev/null)
 echo 'TX_ON_HOST_RELEASE_BUNDLE_READY=PASS'
-bash "$bundle/activate.sh" "$sha"
+bash "$bundle/activate.sh" "$sha" "$mode"
 REMOTE
 echo 'TX_PRODUCTION_ACTIVATION_EXIT=0'
 
 # Keep the exact on-host build as the reference, independent of the public route.
 sshpass -e scp -P 22 "${ssh_args[@]}" \
-  "$remote:/opt/mira-cloud/staging/$sha/source/apps/web/dist/index.html" \
+  "$remote:/opt/mira-cloud/staging/$sha/expected.html" \
   "$RUNNER_TEMP/mira-cloud-$sha.html"
 test -s "$RUNNER_TEMP/mira-cloud-$sha.html"

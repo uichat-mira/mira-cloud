@@ -5,7 +5,7 @@ import { ArrowRight, LockKeyhole, RefreshCw, Settings, UserRound } from "lucide-
 import { Alert, Button } from "../../components/mira-design/index.ts";
 import { DeskFrame, type Tab } from "../workspace-shell/desk-frame";
 import { AccountPanel } from "../account/account";
-import { useAccount, type Account } from "../account/use-account";
+import { useAccount, type Account, type WorkspaceMode } from "../account/use-account";
 import { GeneralSettingsPage } from "../settings/general-settings";
 import { Board, Greeting } from "./board";
 import { Compose, type Editor } from "./compose";
@@ -115,7 +115,7 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
       )}
       <div className="desk-label">
         <LockKeyhole size={14} />
-        本机隔离空间 · 上海时间{" "}
+        {account.privateHost ? "云端隔离空间" : "本机隔离空间"} · 上海时间{" "}
         <button className="desk-tool" onClick={refresh} disabled={loading}>
           <RefreshCw />
           {loading ? "读取中" : "刷新"}
@@ -146,11 +146,11 @@ function Workspace({ account, run, tab }: { account: Account; run: Session["run"
     </>
   );
 }
-export default function PrivateDesk() {
+export default function PrivateDesk({ workspace = "private" }: { workspace?: WorkspaceMode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const accountPage = pathname === "/account";
-  const session = useAccount(accountPage, true);
+  const session = useAccount(accountPage, workspace);
   const { view, run } = session;
   const tab = pathname.startsWith("/tasks")
     ? "work"
@@ -190,7 +190,9 @@ export default function PrivateDesk() {
               <div className="desk-kicker">私人工作台</div>
               <p className="desk-prompt">用 Mira ID 登录，找回你的委托与成果。</p>
               <div className="desk-row">
-                <small>仅限本机隔离账号</small>
+                <small>
+                  {workspace === "cloud" ? "云端隔离空间 · 仅限隔离账号" : "仅限本机隔离账号"}
+                </small>
                 <Button variant="primary" size="lg" onClick={() => void run("login")}>
                   使用 Mira ID 登录
                   <ArrowRight size={16} />
@@ -198,10 +200,10 @@ export default function PrivateDesk() {
               </div>
             </section>
           </>
-        ) : owner?.isolatedHost ? (
+        ) : owner ? (
           <Workspace key={owner.epoch} account={owner} run={run} tab={tab} />
         ) : (
-          <p role="status">{owner ? "此环境尚未开放委托。" : "正在打开工作台…"}</p>
+          <p role="status">正在打开工作台…</p>
         )}
       </main>
     </DeskFrame>

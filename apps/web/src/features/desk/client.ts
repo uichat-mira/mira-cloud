@@ -216,7 +216,7 @@ export function client(epoch: string, expired: () => void) {
                 throw new Rejected("本月可用模型额度不足，原稿已保留。可在私人空间查看用量。");
               throw new Rejected(
                 event.code === "busy"
-                  ? "本机模型正在处理另一份委托，请稍后再试。"
+                  ? "自托管模型正在处理另一份委托，请稍后再试。"
                   : "未能整理出完整安排，原稿保留。请稍后再试。",
               );
             }

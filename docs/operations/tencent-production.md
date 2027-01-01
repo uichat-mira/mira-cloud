@@ -1,5 +1,7 @@
 # Tencent Mira Cloud production runbook
 
+For the controlled single-account conversion, use the [private host runbook](omm-private-host.md). The workflow defaults to public mode. The authenticated API requires a verified off-host drill before account admission.
+
 **Status:** authorized release candidate. This page is not evidence of a live service.
 
 ## Authorized access

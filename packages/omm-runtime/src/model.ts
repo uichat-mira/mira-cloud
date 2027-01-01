@@ -1,6 +1,13 @@
 import type { Model } from "@earendil-works/pi-ai";
 import { normalizeContext } from "@earendil-works/pi-ai/utils/transcript";
 
+export const modelLimits = Object.freeze({ context: 4096, output: 384, characters: 4096 });
+
+export function validateModelText(text: string) {
+  if (!text || text.length > modelLimits.characters) throw new Error("Invalid model text");
+  return text;
+}
+
 export type ModelRequest = {
   system: string;
   input: string;
@@ -43,8 +50,8 @@ export function localModel(
     api: "openai-completions",
     baseUrl,
     input: ["text"],
-    contextWindow: 4096,
-    maxTokens: 384,
+    contextWindow: modelLimits.context,
+    maxTokens: modelLimits.output,
     reasoning: false,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     compat: {
@@ -95,16 +102,16 @@ export function localModel(
         signal.throwIfAborted();
         if (event.type === "text_delta") {
           text += event.delta;
-          if (text.length > 4096) throw new Error("Model result exceeds bound");
+          if (text.length > modelLimits.characters) throw new Error("Model result exceeds bound");
           preview(text);
         }
       }
       const result = await events.result();
       signal.throwIfAborted();
-      if (result.stopReason !== "stop" || !text || result.content.some((p) => p.type !== "text"))
+      if (result.stopReason !== "stop" || result.content.some((p) => p.type !== "text"))
         throw new Error("Incomplete model response");
       return {
-        text,
+        text: validateModelText(text),
         inputTokens: result.usage.input + result.usage.cacheRead + result.usage.cacheWrite,
         outputTokens: result.usage.output,
       };

@@ -2,6 +2,17 @@ name: Deploy Mira Cloud to Tencent VPS
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Private login requires a verified recovery drill"
+        type: choice
+        options: [public, rehearse, private]
+        default: public
+        required: true
+      restored_archive:
+        description: "SHA-256 of the rehearsal archive restored off-host on first activation"
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -32,6 +43,14 @@ jobs:
           echo "PROD_RELEASE_COMMIT_VERIFIED=$GITHUB_SHA"
       - name: Strict pinned Tencent SSH, Git checkout and Docker build on VPS
         shell: bash
+        env:
+          OMM_RELEASE_MODE: ${{ inputs.mode }}
+          OMM_RESTORED_ARCHIVE: ${{ inputs.restored_archive }}
+          OMM_CLOUD_KEY: ${{ secrets.OMM_CLOUD_KEY }}
+          OMM_BACKUP_KEY_HEX: ${{ secrets.OMM_BACKUP_KEY_HEX }}
+          OMM_DRILL_KEY_HEX: ${{ secrets.OMM_DRILL_KEY_HEX }}
+          OMM_PULL_SHA256: ${{ secrets.OMM_PULL_SHA256 }}
+          OMM_OWNER_SHA256: ${{ secrets.OMM_OWNER_SHA256 }}
         run: bash scripts/mira-cloud-tencent-ship.sh
       - name: Public HTTPS T5 smoke when A record is ready
         shell: bash
@@ -48,7 +67,7 @@ jobs:
             code=$(curl -fsS --max-time 12 -o "$2" -w '%{http_code}' "https://cloud.tomzlab.cn$1") &&
               test "$code" = 200
           }
-          for i in 1 2 3 4 5 6; do
+          for _ in 1 2 3 4 5 6; do
             if fetch_public / "$RUNNER_TEMP/public.html" &&
                cmp -s "$expected" "$RUNNER_TEMP/public.html" &&
                fetch_public /api/v1/health "$RUNNER_TEMP/health.json" &&

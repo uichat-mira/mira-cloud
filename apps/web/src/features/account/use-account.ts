@@ -11,6 +11,7 @@ const session = z.object({
   briefing: z.boolean().optional(),
   metered: z.boolean().optional(),
   isolatedHost: z.boolean().optional(),
+  privateHost: z.boolean().optional(),
   hosting: z.enum(["none", "active", "refreshing", "pending", "reconnect"]),
 });
 const count = z.int().nonnegative();
@@ -44,7 +45,8 @@ type View =
   | "guest"
   | "unavailable"
   | { account: Account; services: z.infer<typeof list>["services"] | null; usage?: Usage | null };
-export function useAccount(catalogue = true, home = false) {
+export type WorkspaceMode = "private" | "cloud";
+export function useAccount(catalogue = true, workspace?: WorkspaceMode) {
   const navigate = useNavigate();
   const [query, setQuery] = useSearchParams();
   const callback = query.get("result");
@@ -105,6 +107,16 @@ export function useAccount(catalogue = true, home = false) {
           return;
         }
         const account = session.parse(raw);
+        // Do not open a workspace or request its catalog through a different host.
+        if (
+          workspace &&
+          (workspace === "cloud"
+            ? !account.privateHost || account.isolatedHost
+            : !account.isolatedHost || account.privateHost)
+        ) {
+          setView("disabled");
+          return;
+        }
         setView({ account, services: null });
         if (!catalogue) return;
         const catalog = await request("services", account.epoch);
@@ -135,7 +147,7 @@ export function useAccount(catalogue = true, home = false) {
         if (!signal.aborted) setView("unavailable");
       }
     },
-    [reset, catalogue],
+    [reset, catalogue, workspace],
   );
   useEffect(() => {
     if (typeof BroadcastChannel !== "undefined") {
@@ -147,7 +159,7 @@ export function useAccount(catalogue = true, home = false) {
     }
     if (callback) {
       channel.current?.postMessage("changed");
-      if (home && callback === "ok") void navigate("/", { replace: true });
+      if (workspace && callback === "ok") void navigate("/", { replace: true });
       else setQuery({}, { replace: true });
     }
     const show = () => {
@@ -169,7 +181,7 @@ export function useAccount(catalogue = true, home = false) {
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", show);
     };
-  }, [run, reset, callback, setQuery, home, navigate]);
+  }, [run, reset, callback, setQuery, workspace, navigate]);
   const expiration = typeof view === "object" ? view.account.expiresAt : null;
   useEffect(() => {
     if (!expiration) return;
@@ -182,5 +194,5 @@ export function useAccount(catalogue = true, home = false) {
     );
     return () => clearTimeout(timer);
   }, [expiration, reset]);
-  return { view, notice, setNotice, run };
+  return { view, notice, setNotice, run, workspace };
 }

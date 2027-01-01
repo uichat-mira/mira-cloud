@@ -166,7 +166,7 @@ export function Board({
                   : latest
                     ? "第 " + latest.version + " 版 · 仅自己可见"
                     : intelligent
-                      ? "本机整理 · 确认后才执行"
+                      ? "模型整理 · 确认后才执行"
                       : "可试两分钟后送达"}
               </small>
               {latest?.report ? (

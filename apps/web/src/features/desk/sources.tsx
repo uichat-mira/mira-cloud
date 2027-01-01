@@ -29,7 +29,7 @@ export function readScope(s: Selection, deliverable: Candidate["outline"]["deliv
     range,
     "每次只读最多 40 条，累计保留前 48 条新增或变更记录。",
     deliverable === "brief"
-      ? "资料、时间和本月额度充足时，最多调用一次本机模型，生成带来源编号的晨报。无法成稿时交付资料清单，不外发。"
+      ? "资料、时间和本月额度充足时，最多调用一次自托管模型，生成带来源编号的晨报。无法成稿时交付资料清单，不外发。"
       : "只交付资料清单，不生成分析报告，不外发。",
   ].join(" · ");
 }
@@ -170,14 +170,14 @@ export function SourcePicker({
           </div>
           <small>
             {brief
-              ? "本机撰写，附来源编号。未能成稿时仍会整理资料清单。"
+              ? "由自托管模型撰写，附来源编号。未能成稿时仍会整理资料清单。"
               : "仅整理新资料和变更，交付时不调用模型。"}
           </small>
         </div>
       )}
       {current && !briefing && brief && (
         <p role="alert">
-          本机暂未开放晨报。
+          当前环境暂未开放晨报。
           <button className="desk-tool" onClick={() => setBrief(false)}>
             改为资料清单
           </button>

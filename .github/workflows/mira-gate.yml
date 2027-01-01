@@ -107,7 +107,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          bash -n scripts/mira-cloud-activate-on-host.sh scripts/mira-cloud-tencent-ship.sh
+          for script in scripts/mira-cloud-*.sh scripts/omm-*/*.sh; do bash -n "$script"; done
+          node --test scripts/omm-*/*.test.mjs
           pnpm install --frozen-lockfile
           docker build --platform linux/amd64 -f apps/api/Dockerfile             -t mira-cloud-api:ci-smoke .
           sudo install -d -m 0700 /opt/mira-cloud/secrets
@@ -124,6 +125,15 @@ jobs:
             .networks.internal.internal == true and
             .networks.ingress.internal != true' /tmp/mira-cloud-compose.json
           docker run --rm -v "$PWD/deploy/mira-cloud/cloud.tomzlab.cn.caddy:/etc/caddy/Caddyfile:ro"             caddy:2.10 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Build offline recovery and exercise the synthetic container
+        run: |
+          set -Eeuo pipefail
+          docker build --build-arg API_IMAGE=mira-cloud-api:ci-smoke -f scripts/omm-recovery/Dockerfile -t mira-cloud-recovery:ci-smoke .
+          root=$(mktemp -d)
+          openssl rand 32 > "$root/key"
+          chmod 600 "$root/key"
+          docker run --rm --network none --read-only --tmpfs /tmp:size=256m \
+            -v "$root/key:/run/secrets/omm_drill_key:ro" --tmpfs /work:size=128m mira-cloud-recovery:ci-smoke drill
       - name: Real production Compose database, migration and HTTP smoke
         shell: bash
         run: |
@@ -131,13 +141,15 @@ jobs:
           docker compose -p mira-cloud -f deploy/mira-cloud/compose.yaml up -d postgres
           docker compose -p mira-cloud -f deploy/mira-cloud/compose.yaml             --profile migration run --rm migrate
           docker compose -p mira-cloud -f deploy/mira-cloud/compose.yaml up -d --no-deps api
-          for i in $(seq 1 25); do
+          for _ in $(seq 1 25); do
             if curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:34170/api/v1/ready               | grep -Fq '"status":"ready"'; then break; fi
             sleep 2
           done
           curl --noproxy '*' -fsS http://127.0.0.1:34170/api/v1/health             | grep -Fq '"status":"alive"'
           curl --noproxy '*' -fsS http://127.0.0.1:34170/api/v1/ready             | grep -Fq '"status":"ready"'
           echo 'PRODUCTION_DOCKER_COMPOSE_MIGRATION_HTTP_T3=PASS'
+      - name: Private runtime with disposable credentials and closed database
+        run: bash scripts/omm-host/ci.sh
       - name: Collect bounded diagnostic evidence when production Compose smoke fails
         if: failure()
         shell: bash

@@ -205,7 +205,7 @@ it("keeps a user's explicit brief through research edits and removes it when swi
   expect(btn("生成晨报")).toHaveAttribute("aria-pressed", "true");
   await click("核对安排");
   expect(
-    await screen.findByText(/最多调用一次本机模型.*无法成稿时交付资料清单/),
+    await screen.findByText(/最多调用一次自托管模型.*无法成稿时交付资料清单/),
   ).toBeInTheDocument();
   expect(requests.at(-1)).toMatchObject({ outline: { deliverable: "brief", selection: target } });
   await click("返回修改");

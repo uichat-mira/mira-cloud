@@ -30,7 +30,7 @@ function MonthlyUsage({ usage }: { usage: Usage | null | undefined }) {
             暂占 {number(usage.held)}
           </p>
           <p className="text-sm text-text-secondary">
-            本机调用 {number(usage.calls)} 次 · 外部费用 0 元
+            自托管模型调用 {number(usage.calls)} 次 · 外部费用 0 元
             {usage.unknown > 0 && `。其中 ${number(usage.unknown)} 次用量待核实，暂占额度。`}
           </p>
           <p className="text-sm text-text-secondary">每次调用先预留额度，完成后按实际用量结算。</p>
@@ -51,6 +51,9 @@ export function AccountPanel({ session }: { session: ReturnType<typeof useAccoun
         返回工作台
       </Link>
       <h1 className="text-2xl font-semibold">私人空间</h1>
+      {session.workspace === "cloud" && (
+        <p className="text-sm text-text-secondary">云端隔离空间 · 仅限隔离账号</p>
+      )}
       {notice && (
         <Alert variant="warning" onClose={() => setNotice("")}>
           {notice}

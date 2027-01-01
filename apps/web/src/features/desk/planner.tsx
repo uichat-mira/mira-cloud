@@ -10,7 +10,7 @@ import "./planner.css";
 
 const examples = [
   ["给自己留言", "两分钟后提醒我带工牌和充电线。"],
-  ["夜间检查", "今晚每两小时检查一次本机运行情况，明早九点给我检查摘要。"],
+  ["夜间检查", "今晚每两小时检查一次运行情况，明早九点给我检查摘要。"],
   ["拟一份晨报", "今晚帮我关注 AI 行业里独立开发者的新动向，明早九点给我一份晨报。"],
 ] as const;
 const unchecked = [false, false, false];
@@ -280,7 +280,7 @@ export function Planner({
           <summary>
             引用 · {title(source.outline?.goal || source.intent)} · 第 {source.version} 版
           </summary>
-          <p>仅向本机模型提供以下摘录，原委托和权限保持独立。</p>
+          <p>仅向自托管模型提供以下摘录，原委托和权限保持独立。</p>
           <blockquote>{excerpt || "正在读取…"}</blockquote>
         </details>
       )}
@@ -316,9 +316,9 @@ export function Planner({
           <small>
             {collecting
               ? briefing
-                ? "可从已授权服务只读采集。选好来源后，可选资料清单或由本机模型生成晨报。"
+                ? "可从已授权服务只读采集。选好来源后，可选资料清单或由自托管模型生成晨报。"
                 : "可用已授权服务只读采集。当前交付资料清单，不生成分析报告，不外发。"
-              : "本机模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
+              : "自托管模型只起草。定时留言和运行检查可以交代，资料采集与外发暂时只拟方案。"}
           </small>
         </>
       )}
@@ -391,7 +391,7 @@ export function Planner({
       )}
       {usage && !generating && !checking && (
         <small className="plan-usage">
-          本机 · {usage.model} · 输入 {usage.input} / 输出 {usage.output}
+          自托管模型 · {usage.model} · 输入 {usage.input} / 输出 {usage.output}
         </small>
       )}
     </ModalShell>

@@ -1,0 +1,13 @@
+# Read access to the latest encrypted archive only. No decryption material.
+services:
+  api:
+    environment:
+      OMM_REHEARSAL: "${OMM_REHEARSAL:-off}"
+      OMM_PULL_SHA256: ${OMM_PULL_SHA256:?Missing backup receiver digest}
+    volumes:
+      - type: bind
+        source: /opt/mira-cloud/private/outgoing
+        target: /run/omm-outgoing
+        read_only: true
+        bind:
+          create_host_path: false

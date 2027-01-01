@@ -26,7 +26,7 @@ export function limits(plan: Candidate) {
   return (
     boundary(plan) ||
     (plan.outline.kind === "night"
-      ? "只统计这台 Mac 的按时、跳过和错过次数。08:55 备稿，09:00 送至私人「成果」。"
+      ? "只统计运行检查按时、跳过和错过的次数。08:55 备稿，09:00 送至私人「成果」。"
       : "只将上方正文送到私人「成果」，不执行文字里的其他操作，无设备推送。")
   );
 }
@@ -162,7 +162,9 @@ export function PlanTerms({
                 deadline: Date.parse(tomorrow() + "T09:00:00+08:00"),
                 outline: {
                   ...outline,
-                  question: outline.question.startsWith("本机检查只支持") ? "" : outline.question,
+                  question: /^(?:本机|运行)检查只支持/.test(outline.question)
+                    ? ""
+                    : outline.question,
                 },
               })
             }
