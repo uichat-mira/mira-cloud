@@ -154,10 +154,14 @@ it("rotates the private binding on key replacement and revocation, retaining it 
 it("scales admission by scene, protects explicit context bounds and never truncates the instruction", () => {
   const small = { system: "test", input: "hello" };
   const bigger = { ...small, input: "委托".repeat(400) };
-  expect(limits(model, "probe", small)).toEqual({ context: 2048, output: 32 });
-  expect(limits(model, "plan", bigger)).toEqual({ context: 4096, output: 512 });
-  expect(limits({ ...model, output: 1800 }, "brief", bigger).output).toBe(1024);
-  expect(() => limits(model, "plan", { ...small, input: "测试".repeat(2000) })).toThrow();
+  expect(limits(model, "probe", small, baseUrl)).toEqual({ context: 2048, output: 32 });
+  expect(limits(model, "probe", small, cloud.OMM_MODEL_ENDPOINTS)).toEqual({
+    context: 4096,
+    output: 32,
+  });
+  expect(limits(model, "plan", bigger, baseUrl)).toEqual({ context: 4096, output: 512 });
+  expect(limits({ ...model, output: 1800 }, "brief", bigger, baseUrl).output).toBe(1024);
+  expect(() => limits(model, "plan", { ...small, input: "测试".repeat(2000) }, baseUrl)).toThrow();
 });
 
 it("only allows exact model paths and rejects redirects and unrelated operations before connecting", async () => {

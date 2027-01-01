@@ -12,12 +12,13 @@ export type Meter = ReturnType<typeof modelBudget>;
 export const destination = ({ provider, model }: Choice) =>
   digest(JSON.stringify([provider.id, provider.connectionId, provider.baseUrl, model.id]));
 
-// Reserve at an input-dependent tier. This is a conservative admission bound,
-// not the tokenizer. Only the provider's final usage settles the call.
+// A remote gateway may bill additional prompt tokens invisible to this host.
+// Reserve the configured window there. Isolated inference can use smaller tiers.
 export function limits(
   entry: Entry,
   scene: Scene | "probe",
   request: Pick<ModelRequest, "system" | "input">,
+  baseUrl: string,
 ) {
   const bytes = Buffer.byteLength(request.system) + Buffer.byteLength(request.input);
   const input = bytes + 256;
@@ -31,7 +32,7 @@ export function limits(
     entry.context,
     Math.max(2048, 2 ** Math.ceil(Math.log2(input + output))),
   );
-  return { context, output };
+  return { context: baseUrl.startsWith("https:") ? entry.context : context, output };
 }
 
 export function meteredModel(
@@ -49,7 +50,7 @@ export function meteredModel(
   return {
     name: model.id,
     async generate(request) {
-      const { context, output } = limits(model, scene, request);
+      const { context, output } = limits(model, scene, request, provider.baseUrl);
       const binding = compatibleModel({
         name: model.id,
         baseUrl: provider.baseUrl,

@@ -231,7 +231,8 @@ export function ModelEditor({
         <Input label="单次输出上限" type="number" value={output} onChange={setOutput} />
       </div>
       <p className="text-xs leading-5 text-text-secondary">
-        单位为 tokens。请按实际模型能力填写，上下文包含输入与输出。
+        单位为 tokens。上下文包含输入与输出。
+        {!local && "远端调用按完整上下文预留额度，完成后按返回用量结算。"}
       </p>
       <div className="grid grid-cols-2 gap-3">
         <Input label="输入单价" type="number" step="0.001" value={inRate} onChange={setIn} />

@@ -183,6 +183,11 @@ if [[ "$mode" != public ]]; then
     http://127.0.0.1:34170/api/v1/session)" == 401 ]]
   echo TX_PRIVATE_API_SESSION_GUARD=PASS
 fi
+if [[ "$mode" == private ]]; then
+  [[ "$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' -H 'x-omm-request: 1' \
+    http://127.0.0.1:34170/api/v1/models)" == 401 ]]
+  echo TX_PRIVATE_MODEL_GUARD=PASS
+fi
 echo 'TX_DOCKER_API_AND_POSTGRESQL_READY=PASS'
 
 cp -a cloud.tomzlab.cn.caddy "$site_file"

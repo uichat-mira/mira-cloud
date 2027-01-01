@@ -1,0 +1,6 @@
+# Private, single-owner release only. The provider key belongs to the signed-in
+# space, never to Compose, a GitHub secret, the web build or the release bundle.
+services:
+  api:
+    environment:
+      OMM_MODEL_ENDPOINTS: https://mira-ai.tomzlab.cn/v1
